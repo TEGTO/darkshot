@@ -68,7 +68,7 @@ Steps:
 4. `vpk pack` with the dark splash and violet progress bar into `artifacts/releases/`.
 5. Replaces `releases/` with the latest `Darkshot-win-Setup.exe`, `Darkshot-X.Y.Z-full.nupkg` and `releases.win.json`.
 
-Bump the version on every pack: Velopack only replaces an install with a **higher** version. Commit `releases/` after a successful pack.
+Bump the version on every pack so installs are traceable (Setup also reinstalls the same version). Commit `releases/` after a successful pack.
 
 ## Install and update
 

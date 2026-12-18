@@ -32,6 +32,10 @@ if [[ "$SKIP_TESTS" != "true" ]]; then
   dotnet test tests/Darkshot.Integration.Tests/Darkshot.Integration.Tests.csproj -nologo
 fi
 
+# The ILCompiler's VS lookup calls a bare `vswhere.exe`; when it's not on PATH the error text gets glued onto the linker command.
+VS_INSTALLER="$(cygpath -u "$(printenv 'ProgramFiles(x86)')")/Microsoft Visual Studio/Installer"
+[[ -x "$VS_INSTALLER/vswhere.exe" ]] && export PATH="$PATH:$VS_INSTALLER"
+
 echo "==> Native AOT publish $VERSION"
 rm -rf "$PUBLISH_DIR"
 dotnet publish src/Darkshot/Darkshot.csproj -c Release -r win-x64 -p:Version="$VERSION" -o "$PUBLISH_DIR" -nologo

@@ -19,7 +19,7 @@ Darkshot is a fast, fully **offline** screenshot tool for Windows. Press PrintSc
 | G2 | Idle CPU | ~0% (≤ 50 ms CPU per 10 s) | `IdleFootprintTests` |
 | G3 | Hotkey → overlay visible | < 100 ms (4K, 2 monitors) | Benchmark + manual stopwatch log |
 | G4 | Memory after capture closes | back to within +1 MB of idle | Footprint test (M8) |
-| G5 | Binary size | `Darkshot.exe` ≤ 5 MB | `publish.sh` prints size |
+| G5 | Binary size | `Darkshot.exe` ≤ 5 MB (M0: about 1 MB) | `publish.sh` prints size |
 | G6 | Startup to tray icon | < 150 ms | Manual / log timestamp |
 
 ### Non-goals
@@ -190,9 +190,10 @@ Tooling matches the author's other .NET projects:
 ## 10. Packaging and update
 
 - Velopack is used **only as the installer**: `Darkshot-win-Setup.exe` with a custom dark splash (`assets/splash.png`) and violet progress bar. It installs per user to `%LOCALAPPDATA%\Darkshot` (no admin) and adds a Start menu shortcut only (no desktop icon).
+- The app does **not** reference the Velopack SDK (it would add about 4.4 MB to the exe). `App/InstallerHooks` answers the `--veloapp-*` hook arguments Setup sends and exits at once.
 - `./publish.sh --version X.Y.Z` produces the installer. The **latest release only** is committed to `releases/`.
 - **Update** = run a newer `releases/Darkshot-win-Setup.exe`, which replaces the installed version in place. There is no in-app update check and no version UI.
-- Uninstall via Windows "Installed apps". The autostart key is removed on uninstall (Velopack uninstall hook).
+- Uninstall via Windows "Installed apps". The autostart key is removed on uninstall (`--veloapp-uninstall` in `InstallerHooks`, M7).
 
 ## 11. Milestones
 

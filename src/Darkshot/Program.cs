@@ -1,16 +1,18 @@
 using Darkshot.App;
 using Darkshot.Logging;
-using Velopack;
 
 namespace Darkshot;
 
 internal static class Program
 {
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
-        // Must run first: handles Velopack install/uninstall hooks and exits early when invoked by the installer.
-        VelopackApp.Build().Run();
+        // Must come first: the installer blocks until a hook invocation exits.
+        if (InstallerHooks.IsHook(args))
+        {
+            return 0;
+        }
 
         using var instance = new Mutex(initiallyOwned: true, SingleInstance.MutexName, out var isFirst);
         if (!isFirst)
