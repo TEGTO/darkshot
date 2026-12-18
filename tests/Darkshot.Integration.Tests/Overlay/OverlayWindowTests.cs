@@ -27,14 +27,14 @@ public sealed class OverlayWindowTests
     public void TearDown() => _overlay.Dispose();
 
     [Test]
-    public void MouseDrag_ThenEnter_AcceptsSelection()
+    public void MouseDrag_ThenEnter_CopiesSelection()
     {
         Send(PInvoke.WM_LBUTTONDOWN, 0, Coords(100, 120));
         Send(PInvoke.WM_MOUSEMOVE, 0, Coords(200, 180));
         Send(PInvoke.WM_LBUTTONUP, 0, Coords(300, 240));
         Send(PInvoke.WM_KEYDOWN, VkReturn, 0);
 
-        Assert.That(_finished, Is.EqualTo(new[] { (OverlayAction.Accept, (Rectangle?)Rectangle.FromLTRB(100, 120, 300, 240)) }));
+        Assert.That(_finished, Is.EqualTo(new[] { (OverlayAction.Copy, (Rectangle?)Rectangle.FromLTRB(100, 120, 300, 240)) }));
     }
 
     [Test]

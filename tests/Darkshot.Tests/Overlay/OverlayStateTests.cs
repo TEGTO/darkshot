@@ -128,11 +128,28 @@ public sealed class OverlayStateTests
     }
 
     [Test]
-    public void Enter_WithSelection_Accepts()
+    public void Enter_WithSelection_Copies()
     {
         var state = WithSelection(Rectangle.FromLTRB(100, 100, 200, 200));
 
-        Assert.That(state.KeyDown(OverlayKey.Enter, shift: false), Is.EqualTo(OverlayAction.Accept));
+        Assert.That(state.KeyDown(OverlayKey.Enter, shift: false), Is.EqualTo(OverlayAction.Copy));
+    }
+
+    [TestCase("C", true, "Copy")]
+    [TestCase("S", true, "Save")]
+    [TestCase("C", false, "None")]
+    [TestCase("S", false, "None")]
+    public void Shortcut_WithSelection_MapsToAction(string key, bool ctrl, string expected)
+    {
+        var state = WithSelection(Rectangle.FromLTRB(100, 100, 200, 200));
+
+        var action = state.KeyDown(Enum.Parse<OverlayKey>(key), shift: false, ctrl);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(action.ToString(), Is.EqualTo(expected));
+            Assert.That(state.Selection, Is.EqualTo(Rectangle.FromLTRB(100, 100, 200, 200)), "letter keys must not nudge");
+        }
     }
 
     [Test]
@@ -157,13 +174,13 @@ public sealed class OverlayStateTests
     }
 
     [Test]
-    public void DoubleClick_InsideSelection_Accepts()
+    public void DoubleClick_InsideSelection_Copies()
     {
         var state = WithSelection(Rectangle.FromLTRB(100, 100, 200, 200));
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(state.DoubleClick(new Point(150, 150)), Is.EqualTo(OverlayAction.Accept));
+            Assert.That(state.DoubleClick(new Point(150, 150)), Is.EqualTo(OverlayAction.Copy));
             Assert.That(state.DoubleClick(new Point(500, 500)), Is.EqualTo(OverlayAction.None));
         }
     }

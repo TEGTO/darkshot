@@ -15,6 +15,8 @@ internal enum OverlayKey
 {
     Escape,
     Enter,
+    C,
+    S,
     Left,
     Up,
     Right,
@@ -25,7 +27,8 @@ internal enum OverlayAction
 {
     None,
     Close,
-    Accept,
+    Copy,
+    Save,
 }
 
 // Mouse/keyboard behaviour of the region overlay, free of Win32 so it can be unit tested.
@@ -106,7 +109,7 @@ internal sealed class OverlayState(Rectangle bounds, int handleTolerance)
     }
 
     public OverlayAction DoubleClick(Point point) =>
-        Selection is { } selection && selection.Contains(point) ? OverlayAction.Accept : OverlayAction.None;
+        Selection is { } selection && selection.Contains(point) ? OverlayAction.Copy : OverlayAction.None;
 
     // Right-click behaves like Esc: first clears the selection, then closes.
     public OverlayAction Cancel()
@@ -121,7 +124,7 @@ internal sealed class OverlayState(Rectangle bounds, int handleTolerance)
         return OverlayAction.None;
     }
 
-    public OverlayAction KeyDown(OverlayKey key, bool shift)
+    public OverlayAction KeyDown(OverlayKey key, bool shift, bool ctrl = false)
     {
         if (key == OverlayKey.Escape)
         {
@@ -133,9 +136,15 @@ internal sealed class OverlayState(Rectangle bounds, int handleTolerance)
             return OverlayAction.None;
         }
 
-        if (key == OverlayKey.Enter)
+        switch (key)
         {
-            return OverlayAction.Accept;
+            case OverlayKey.Enter:
+            case OverlayKey.C when ctrl:
+                return OverlayAction.Copy;
+            case OverlayKey.S when ctrl:
+                return OverlayAction.Save;
+            case OverlayKey.C or OverlayKey.S:
+                return OverlayAction.None;
         }
 
         var step = shift ? ShiftNudge : 1;

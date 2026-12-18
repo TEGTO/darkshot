@@ -17,9 +17,17 @@ public sealed class IdleFootprintTests
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan MaxHotkeyToOverlay = TimeSpan.FromMilliseconds(100);
     private const long MaxGrowthAfterCapture = 1024 * 1024;
+    private const long MaxGrowthPerCopy = 256 * 1024;
     private const uint WmHotkey = 0x0312;
     private const uint WmKeyDown = 0x0100;
     private const nuint VkEscape = 0x1B;
+    private const nuint VkReturn = 0x0D;
+    private const uint WmMouseMove = 0x0200;
+    private const uint WmLButtonDown = 0x0201;
+    private const uint WmLButtonUp = 0x0202;
+    private const nuint MkLButton = 0x0001;
+    private const uint CfDib = 8;
+    private const nint PerMonitorAwareV2 = -4;
     private const nuint CaptureRegionHotkeyId = 1; // AppCommand.CaptureRegion
 
     private Process _app = null!;
@@ -28,6 +36,8 @@ public sealed class IdleFootprintTests
     [OneTimeSetUp]
     public async Task StartPublishedApp()
     {
+        // Otherwise Windows rescales the mouse coordinates we post into the per-monitor-aware overlay.
+        SetProcessDpiAwarenessContext(PerMonitorAwareV2);
         var exe = PublishedExe();
         Assume.That(File.Exists(exe), Is.True, $"published exe not found at {exe}; run publish.sh or dotnet publish first");
         // Fail, not skip: publish.sh must never treat an unmeasured build as within budget.
@@ -135,6 +145,111 @@ public sealed class IdleFootprintTests
             Assert.That(afterBytes - idleBytes, Is.LessThanOrEqualTo(MaxGrowthAfterCapture), "G4: memory must return to idle after the overlay closes");
         }
     }
+
+    // Exercises WIC + clipboard COM inside the AOT exe, which the JIT integration tests can't prove.
+    [Test]
+    [Order(5)]
+    public async Task Copy_SelectThenEnter_PutsSelectionOnClipboardWithoutLeaking()
+    {
+        _app.Refresh();
+        var before = _app.PrivateMemorySize64;
+        var (firstTime, size) = await CopyOnceAsync();
+        var afterFirst = _app.PrivateMemorySize64;
+        await CopyOnceAsync();
+        var afterSecond = _app.PrivateMemorySize64;
+
+        await TestContext.Out.WriteLineAsync($"Enter to overlay closed (copy done): {firstTime.TotalMilliseconds:F0} ms");
+        await TestContext.Out.WriteLineAsync($"Private bytes before / after 1st / after 2nd copy: {before / 1024} / {afterFirst / 1024} / {afterSecond / 1024} KB");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FindWindowW("Darkshot.Overlay", null) == 0, Is.True, "Enter must copy and close");
+            Assert.That(size, Is.EqualTo((100, 50)), "clipboard CF_DIB size");
+            // The first copy loads WIC/COM once and keeps it; any growth on later copies would be a leak.
+            Assert.That(afterSecond - afterFirst, Is.LessThanOrEqualTo(MaxGrowthPerCopy), "repeat copy must not grow memory");
+            Assert.That(afterSecond, Is.LessThanOrEqualTo(MaxIdlePrivateBytes), "G1 budget still holds after copying");
+        }
+    }
+
+    private async Task<(TimeSpan Elapsed, (int Width, int Height) Size)> CopyOnceAsync()
+    {
+        var overlay = await OpenOverlayAsync();
+        PostMessageW(overlay, WmLButtonDown, MkLButton, Coords(10, 10));
+        PostMessageW(overlay, WmMouseMove, MkLButton, Coords(60, 30));
+        PostMessageW(overlay, WmLButtonUp, 0, Coords(110, 60));
+        PostMessageW(overlay, WmKeyDown, VkReturn, 0);
+
+        var clock = Stopwatch.StartNew();
+        while (FindWindowW("Darkshot.Overlay", null) != 0 && clock.Elapsed < StartupTimeout)
+        {
+            await Task.Yield();
+        }
+
+        var elapsed = clock.Elapsed;
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        _app.Refresh();
+        return (elapsed, ClipboardDibSize());
+    }
+
+    private static async Task<nint> OpenOverlayAsync()
+    {
+        PostMessageW(FindWindowW("Darkshot.Main", null), WmHotkey, CaptureRegionHotkeyId, 0);
+        var clock = Stopwatch.StartNew();
+        nint overlay;
+        while (((overlay = FindWindowW("Darkshot.Overlay", null)) == 0 || !IsWindowVisible(overlay)) && clock.Elapsed < StartupTimeout)
+        {
+            await Task.Yield();
+        }
+
+        Assert.That(overlay != 0, Is.True, "overlay window never appeared");
+        return overlay;
+    }
+
+    private static nint Coords(int x, int y) => (y << 16) | (x & 0xFFFF);
+
+    private static (int Width, int Height) ClipboardDibSize()
+    {
+        Assert.That(OpenClipboard(0), Is.True, "OpenClipboard");
+        try
+        {
+            var memory = GetClipboardData(CfDib);
+            Assert.That(memory != 0, Is.True, "no CF_DIB on the clipboard");
+            var header = GlobalLock(memory);
+            try
+            {
+                return (Marshal.ReadInt32(header, 4), Marshal.ReadInt32(header, 8));
+            }
+            finally
+            {
+                GlobalUnlock(memory);
+            }
+        }
+        finally
+        {
+            CloseClipboard();
+        }
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool OpenClipboard(nint owner);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseClipboard();
+
+    [DllImport("user32.dll")]
+    private static extern nint GetClipboardData(uint format);
+
+    [DllImport("kernel32.dll")]
+    private static extern nint GlobalLock(nint memory);
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GlobalUnlock(nint memory);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetProcessDpiAwarenessContext(nint context);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern nint FindWindowW(string className, string? windowName);

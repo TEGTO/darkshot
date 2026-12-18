@@ -1,6 +1,7 @@
 using System.Drawing;
 using Darkshot.Capture;
 using Darkshot.Native;
+using Darkshot.Output;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
@@ -17,6 +18,9 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
     private const ushort VkReturn = 0x0D;
     private const ushort VkShift = 0x10;
+    private const ushort VkControl = 0x11;
+    private const ushort VkC = 0x43;
+    private const ushort VkS = 0x53;
     private const ushort VkEscape = 0x1B;
     private const ushort VkLeft = 0x25;
     private const ushort VkUp = 0x26;
@@ -68,6 +72,15 @@ internal sealed unsafe class OverlayWindow : IDisposable
         PInvoke.SetForegroundWindow(_window.Handle);
         PInvoke.UpdateWindow(_window.Handle);
     }
+
+    // Back to editing, e.g. after the Save dialog was cancelled.
+    public void Resume()
+    {
+        _finished = false;
+        Show();
+    }
+
+    public RasterImage Crop(Rectangle area) => RasterImage.Crop(_capture.OriginalPixels(), _capture.ScreenBounds.Width, area);
 
     public void Dispose()
     {
@@ -121,7 +134,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
                 Refresh();
                 return 0;
             case PInvoke.WM_KEYDOWN when KeyFrom(wParam) is { } key:
-                Finish(_state.KeyDown(key, PInvoke.GetKeyState(VkShift) < 0));
+                Finish(_state.KeyDown(key, PInvoke.GetKeyState(VkShift) < 0, PInvoke.GetKeyState(VkControl) < 0));
                 Refresh();
                 return 0;
             case PInvoke.WM_DISPLAYCHANGE:
@@ -141,6 +154,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
         VkUp => OverlayKey.Up,
         VkRight => OverlayKey.Right,
         VkDown => OverlayKey.Down,
+        VkC => OverlayKey.C,
+        VkS => OverlayKey.S,
         _ => null,
     };
 

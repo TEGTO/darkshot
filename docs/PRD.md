@@ -92,12 +92,12 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 
 ### 4.6 Output
 
-- FR-O1 **Copy** (Ctrl+C, Enter, toolbar): copies the flattened image to the clipboard (CF_DIB plus PNG format) and closes the overlay.
-- FR-O2 **Save** (Ctrl+S, toolbar): opens the native Save dialog (`IFileSaveDialog`) in the last folder, with the filename from the pattern, then closes.
+- FR-O1 **Copy** (Ctrl+C, Enter, double-click inside the selection, toolbar): copies the flattened image to the clipboard (bottom-up 32bpp CF_DIB, plus a registered "PNG" format that browsers and chat apps prefer) and closes the overlay. If another app holds the clipboard, Darkshot retries for ~250 ms, then shows an error balloon.
+- FR-O2 **Save** (Ctrl+S, toolbar): opens the native Save dialog (`GetSaveFileName`, which shows the same Explorer dialog as `IFileSaveDialog` with far less COM) in the last-used folder (first time: the save folder), with the filename from the pattern and the configured format preselected. The extension typed or the filter chosen decides the format. Cancel returns to the overlay with the selection kept. A failed write shows an error balloon and copies the image to the clipboard instead, so the shot is never lost.
 - FR-O3 **Auto-save** (option): every copy also writes the file to the save folder silently.
 - FR-O4 **Pin** (toolbar): turns the result into a pinned window (§4.7) and closes the overlay.
-- FR-O5 Formats: PNG (default), JPEG with quality 1–100 (default 90), BMP.
-- FR-O6 Filename pattern tokens: `{yyyy} {MM} {dd} {HH} {mm} {ss} {n}` (counter). Default `Darkshot_{yyyy}-{MM}-{dd}_{HH}-{mm}-{ss}`. A name collision appends `_1`, `_2`, and so on.
+- FR-O5 Formats: PNG (default), JPEG with quality 1–100 (default 90), BMP. Encoded with the WIC codecs built into Windows (24bpp; screenshots carry no useful alpha), so the exe ships no image library.
+- FR-O6 Filename pattern tokens: `{yyyy} {MM} {dd} {HH} {mm} {ss} {n}`. `{n}` takes the lowest free number. Default `Darkshot_{yyyy}-{MM}-{dd}_{HH}-{mm}-{ss}`. Without `{n}`, a name collision appends `_1`, `_2`, and so on: nothing is ever overwritten. Characters invalid in file names are dropped; a pattern that ends up empty falls back to `Darkshot`.
 
 ### 4.7 Pin to screen
 
@@ -202,7 +202,7 @@ Tooling matches the author's other .NET projects:
 | M0 ✅ | Repo skeleton, tooling, tray stub, packaging | Build has zero warnings, tests are green, and Setup.exe installs |
 | M1 ✅ | Tray menu, hotkeys, AOT idle baseline | G1, G2 and G6 measured and passing |
 | M2 ✅ | Capture, overlay, selection, handles, size label, magnifier | Region capture visible < 100 ms (G3) |
-| M3 | Copy, save, formats, filename pattern | FR-O1, O2, O5, O6 |
+| M3 ✅ | Copy, save, formats, filename pattern | FR-O1, O2, O5, O6 |
 | M4 | Annotation tools, color, width, undo/redo, both toolbars | FR-A*, §5 |
 | M5 | Fullscreen, active window, repeat region, include cursor | FR-C2 to C5 |
 | M6 | Pin to screen | FR-P* |
