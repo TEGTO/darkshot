@@ -27,7 +27,7 @@ internal static class Program
 #endif
         log.Information("Darkshot started");
 
-        using var tray = new TrayIcon(Path.Combine(AppContext.BaseDirectory, "tray.ico"));
+        using var app = new AppController(log, Path.Combine(AppContext.BaseDirectory, "tray.ico"));
         MessageLoop.Run();
 
         log.Information("Darkshot stopped");
