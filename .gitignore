@@ -1,0 +1,25 @@
+## .NET / Visual Studio / Rider
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+.vs/
+.idea/
+*.DotSettings.user
+TestResults/
+BenchmarkDotNet.Artifacts/
+
+## Build outputs (releases/ is intentionally committed: latest installer only)
+artifacts/
+cov/
+coverage-report/

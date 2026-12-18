@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat code coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <Include>[Darkshot]*</Include>
+          <!-- Never exclude by GeneratedCodeAttribute: with source generators (CsWin32) coverlet then drops the whole module.
+               Exclude the generated interop by namespace instead. Win32 shell types are covered by integration/manual runs. -->
+          <ExcludeByAttribute>ExcludeFromCodeCoverage</ExcludeByAttribute>
+          <ExcludeByFile>**/obj/**/*.cs</ExcludeByFile>
+          <Exclude>[Darkshot]Windows.Win32.*,[Darkshot]Darkshot.Program,[Darkshot]Darkshot.App.TrayIcon,[Darkshot]Darkshot.App.MessageLoop</Exclude>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

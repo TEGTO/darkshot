@@ -1,0 +1,215 @@
+# Darkshot — Product Requirements
+
+Status: Draft v1 · Owner: project author · Last updated: 2026-12-18
+
+## 1. Overview
+
+Darkshot is a fast, fully **offline** screenshot tool for Windows. Press PrintScreen, select an area of the frozen screen, annotate it, then copy, save or pin it. The interaction model follows the familiar "select, then mini toolbars" pattern of tools like Lightshot. Darkshot is dark-themed, has no internet features, and uses noticeably less memory and CPU.
+
+- Platform: Windows 10 1903+ / Windows 11, x64.
+- No network code at all: no upload, telemetry, update check or crash reporting. The app never opens a socket.
+
+## 2. Goals and non-goals
+
+### Goals (measurable)
+
+| # | Goal | Budget | How it is measured |
+|---|---|---|---|
+| G1 | Idle memory | ≤ 6 MB private bytes | `IdleFootprintTests`, Process Explorer |
+| G2 | Idle CPU | ~0% (≤ 50 ms CPU per 10 s) | `IdleFootprintTests` |
+| G3 | Hotkey → overlay visible | < 100 ms (4K, 2 monitors) | Benchmark + manual stopwatch log |
+| G4 | Memory after capture closes | back to within +1 MB of idle | Footprint test (M8) |
+| G5 | Binary size | `Darkshot.exe` ≤ 5 MB | `publish.sh` prints size |
+| G6 | Startup to tray icon | < 150 ms | Manual / log timestamp |
+
+### Non-goals
+
+Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app updater, a version screen, video or GIF recording, scrolling capture, OCR, cross-platform builds, and localization (English only in v1).
+
+## 3. Technical constraints
+
+- C# on .NET 10, compiled with **Native AOT** into a single native exe. No JIT and no runtime load at startup.
+- Raw Win32 and GDI through **CsWin32**, with marshaling disabled (blittable, AOT-safe). No WinForms, WPF, MAUI or System.Drawing in the app.
+- Images are encoded with **WIC** (built into Windows): PNG, JPEG and BMP.
+- Settings are stored as JSON through a source-generated `System.Text.Json` context (AOT-safe, no reflection).
+- Per-Monitor-V2 DPI awareness (`app.manifest`).
+- No DI container, no Generic Host and no Microsoft.Extensions.Logging (each costs MBs). Plain classes are wired in `Program.cs`, and logging uses the small `FileLog`.
+- Code structure: one project with **feature folders** (`App/`, `Capture/`, `Overlay/`, `Annotations/`, `Output/`, `Pin/`, `Settings/`, `Native/`, `Logging/`). Plain readable classes, no clean-architecture layers.
+
+## 4. Functional requirements
+
+### 4.1 Tray
+
+- FR-T1: Tray icon (dark, original logo) with the tooltip "Darkshot".
+- FR-T2: **Left-click** starts a region capture.
+- FR-T3: **Right-click** opens the menu: Capture region · Capture fullscreen · Options · Exit.
+- FR-T4: When Explorer restarts (`TaskbarCreated`), the icon is added back.
+- FR-T5: Single instance per user session (named mutex). A second launch exits silently.
+
+### 4.2 Hotkeys
+
+- FR-H1: Global hotkeys via `RegisterHotKey` (not a keyboard hook, so there is no per-keystroke cost).
+- FR-H2: Defaults, all rebindable in Options:
+
+| Action | Default |
+|---|---|
+| Region capture | PrintScreen |
+| Fullscreen capture (monitor under the cursor) | Shift+PrintScreen |
+| Active window capture | Alt+PrintScreen |
+| Repeat last region | Ctrl+PrintScreen |
+
+- FR-H3: If a hotkey is already taken, Options shows the conflict inline and the old binding stays. At startup, a failed registration shows one tray balloon.
+- FR-H4: If Windows 11's "Use the Print Screen key to open Snipping Tool" setting blocks PrintScreen, the first-run balloon explains how to turn it off.
+
+### 4.3 Capture modes
+
+- FR-C1 **Region**: freeze all monitors in one `BitBlt` of the virtual screen and show the overlay (§5). The user drags to select.
+- FR-C2 **Fullscreen**: captures the monitor under the cursor. A setting chooses between that monitor and all monitors. It goes straight to output (copy, plus auto-save if enabled), with no overlay.
+- FR-C3 **Active window**: captures the foreground window's bounds (DWM extended frame bounds, without the shadow). Goes straight to output.
+- FR-C4 **Repeat last region**: opens the overlay with the previous selection already placed.
+- FR-C5 **Include cursor**: an option that draws the cursor into the captured bitmap.
+- FR-C6: Multiple monitors, mixed DPI and negative virtual-screen coordinates must all be correct.
+
+### 4.4 Selection (region overlay)
+
+- FR-S1: The frozen screenshot is shown with a dark dim (about 50%). The selection area is shown undimmed.
+- FR-S2: Drag to create the selection, 8 handles to resize, drag inside to move, and arrow keys to nudge by 1 px (Shift+arrow: 10 px).
+- FR-S3: A size label (`W × H`) sits at the top-left corner of the selection.
+- FR-S4: A **magnifier loupe** near the cursor while selecting shows about 8× zoom with a pixel grid, cursor coordinates and the hex color under the cursor. It hides once the selection is done.
+- FR-S5: Right-click or Esc with no selection closes the overlay. Esc with a selection clears the selection first, and a second Esc closes.
+- FR-S6: Double-click inside the selection copies and closes (same as Enter).
+
+### 4.5 Annotations
+
+- FR-A1 tools: **Pen** (P), **Line** (L), **Arrow** (A), **Rectangle** (R), **Marker / highlighter** (M, semi-transparent), **Text** (T).
+- FR-A2: Color picker: 8 preset swatches plus a custom color (`ChooseColor`). The last color is remembered.
+- FR-A3: Stroke width: mouse wheel while a tool is active (1–20 px), with a small transient readout.
+- FR-A4: Shift constrains a line or arrow to 45° steps and a rectangle to a square.
+- FR-A5: Text tool: click to place a text box (temporary EDIT control) and press Enter or click away to commit. The font follows the stroke width.
+- FR-A6: Undo (Ctrl+Z) and redo (Ctrl+Y / Ctrl+Shift+Z) without a limit while the overlay is open.
+- FR-A7: Annotations are stored as vector shapes and only flattened into pixels on output.
+- FR-A8: Moving or resizing the selection after annotating keeps the annotations at their screen positions.
+
+### 4.6 Output
+
+- FR-O1 **Copy** (Ctrl+C, Enter, toolbar): copies the flattened image to the clipboard (CF_DIB plus PNG format) and closes the overlay.
+- FR-O2 **Save** (Ctrl+S, toolbar): opens the native Save dialog (`IFileSaveDialog`) in the last folder, with the filename from the pattern, then closes.
+- FR-O3 **Auto-save** (option): every copy also writes the file to the save folder silently.
+- FR-O4 **Pin** (toolbar): turns the result into a pinned window (§4.7) and closes the overlay.
+- FR-O5 Formats: PNG (default), JPEG with quality 1–100 (default 90), BMP.
+- FR-O6 Filename pattern tokens: `{yyyy} {MM} {dd} {HH} {mm} {ss} {n}` (counter). Default `Darkshot_{yyyy}-{MM}-{dd}_{HH}-{mm}-{ss}`. A name collision appends `_1`, `_2`, and so on.
+
+### 4.7 Pin to screen
+
+- FR-P1: A borderless, always-on-top window that shows the image at 1:1 (DPI-correct).
+- FR-P2: Drag anywhere to move it.
+- FR-P3: Close with Esc (when focused), a double-click, or a small × that appears on hover. Nothing else.
+- FR-P4: Any number of pins at once. Each releases its bitmap on close.
+
+### 4.8 Options
+
+One small native dialog, opened from the tray menu:
+
+| Setting | Default |
+|---|---|
+| Hotkeys (4, see FR-H2) | as listed |
+| Image format | PNG |
+| JPEG quality | 90 |
+| Save folder | `Pictures\Darkshot` |
+| Filename pattern | see FR-O6 |
+| Auto-save on copy | off |
+| Include cursor | off |
+| Fullscreen target | monitor under the cursor |
+| Start with Windows | on (HKCU `Run` key) |
+
+- FR-OP1: Changes apply on OK. Cancel discards them.
+- FR-OP2: Settings live in `%APPDATA%\darkshot\settings.json`. A corrupt or missing file falls back to the defaults, logs a warning and is overwritten on the next save.
+
+## 5. UI / UX — very minimalist
+
+- Nothing over the capture except: the dim, the selection border (1 px violet `#8B5CF6`), the handles, the size label, the loupe and **two compact icon-only toolbars**.
+- **Vertical toolbar** (right of the selection): Pen · Line · Arrow · Rectangle · Marker · Text · Color swatch.
+- **Horizontal toolbar** (below the selection): Undo · Pin · Copy · Save · Close.
+- The toolbars flip to the other side or inside the selection when they would leave the monitor. They never cross monitor edges.
+- Dark theme: toolbar background `#1E1E24`, icons `#E6E6EB`, active tool in violet, 28 px buttons, 1 px separators, no labels.
+- Tooltips show the name and shortcut, e.g. "Arrow (A)".
+- All icons are drawn by Darkshot itself (simple monochrome glyphs). No third-party or Lightshot assets.
+- The app icon and tray icon are a dark rounded square with two violet selection corners (`assets/`, generated by `tools/make-icons.ps1`).
+
+## 6. Keyboard map (overlay)
+
+| Key | Action |
+|---|---|
+| Esc | Clear selection, then close |
+| Enter / Ctrl+C | Copy and close |
+| Ctrl+S | Save as |
+| Ctrl+Z / Ctrl+Y | Undo / redo |
+| P L A R M T | Pick a tool |
+| Arrows / Shift+Arrows | Nudge the selection 1 / 10 px |
+| Mouse wheel | Stroke width |
+
+## 7. Non-functional requirements
+
+- NFR-1 Repainting: only invalidate dirty rectangles (old ∪ new selection, the toolbar and loupe areas), double-buffered with one blit per frame. Never redraw the full virtual screen on mouse move.
+- NFR-2 Memory: delete all HBITMAPs and DCs when the overlay or a pin closes, then call `SetProcessWorkingSetSize(-1, -1)` to return to the idle budget (G4).
+- NFR-3 Idle: the main thread blocks in `GetMessage`. No timers, polling or background threads while idle.
+- NFR-4 No admin rights needed. Runs `asInvoker`.
+- NFR-5 Logging: per-launch file `%LOCALAPPDATA%\darkshot\logs\darkshot-<timestamp>.log`, keeping the newest 10. Release logs Warning and above, Debug logs Information and above.
+- NFR-6 Crash safety: unhandled exceptions are logged and the overlay is torn down so the screen is never left frozen.
+
+## 8. Edge cases
+
+| Case | Expected behaviour |
+|---|---|
+| Windows 11 PrintScreen opens Snipping Tool | First-run balloon with the setting path. Other hotkeys still work. |
+| Elevated (admin) window focused | The hotkey may not fire over it. Documented limitation (fixing it needs UIAccess signing). |
+| Exclusive-fullscreen game | `BitBlt` may return black. Documented. DXGI fallback is a possible v2 item. |
+| HDR monitor | Capture may look washed out. Documented. |
+| Monitor plugged or unplugged while idle | The next capture re-reads the monitor layout. Nothing is cached. |
+| Monitor change while the overlay is open | Close the overlay safely. |
+| Secure desktop (UAC prompt, lock screen) | No capture, no crash. |
+| Settings file corrupt | Defaults plus a logged warning (FR-OP2). |
+| Save folder missing or not writable | Create it. If that fails, show an error balloon and keep the image on the clipboard. |
+| Setup.exe run while Darkshot is running | Velopack Setup kills the running copy, then replaces it in place (verified with Velopack 1.2.161). |
+
+## 9. Quality and tests
+
+Tooling matches the author's other .NET projects:
+- SonarAnalyzer.CSharp on every project, a root `.editorconfig` (file-scoped namespaces as an error), selected nullable warnings as errors, and a **zero-warning build**.
+- NUnit 4 + Moq, `<Subject>Tests` classes, `Method_Condition_Result` names, `Assert.EnterMultipleScope()`.
+- `coverage.sh` merges unit and integration coverage with an **80% line and branch gate**.
+
+| Suite | Project | Covers |
+|---|---|---|
+| Unit | `tests/Darkshot.Tests` | Selection geometry and handles, toolbar placement and flipping, filename pattern, settings defaults and serialization, undo/redo stack, hotkey parsing, log rotation |
+| Integration | `tests/Darkshot.Integration.Tests` | Real GDI capture of a known window, WIC encode/decode round trip (PNG/JPEG/BMP), clipboard round trip, settings file IO incl. corrupt file, hotkey register and conflict, autostart registry, launching the exe (single instance) |
+| Perf | `tests/Darkshot.Perf.Tests` | BenchmarkDotNet (capture, encode, overlay frame render, annotation flatten). **Footprint tests** run against the published AOT exe: idle private bytes (G1), idle CPU (G2), memory after capture (G4) |
+
+`publish.sh` runs the unit and integration tests first, then the footprint tests against the freshly published exe. A failure stops packaging.
+
+## 10. Packaging and update
+
+- Velopack is used **only as the installer**: `Darkshot-win-Setup.exe` with a custom dark splash (`assets/splash.png`) and violet progress bar. It installs per user to `%LOCALAPPDATA%\Darkshot` (no admin) and adds a Start menu shortcut only (no desktop icon).
+- `./publish.sh --version X.Y.Z` produces the installer. The **latest release only** is committed to `releases/`.
+- **Update** = run a newer `releases/Darkshot-win-Setup.exe`, which replaces the installed version in place. There is no in-app update check and no version UI.
+- Uninstall via Windows "Installed apps". The autostart key is removed on uninstall (Velopack uninstall hook).
+
+## 11. Milestones
+
+| M | Scope | Done when |
+|---|---|---|
+| M0 | Repo skeleton, tooling, tray stub, packaging (this commit) | Build has zero warnings, tests are green, and Setup.exe installs |
+| M1 | Tray menu, hotkeys, AOT idle baseline | G1, G2 and G6 measured and passing |
+| M2 | Capture, overlay, selection, handles, size label, magnifier | Region capture visible < 100 ms (G3) |
+| M3 | Copy, save, formats, filename pattern | FR-O1, O2, O5, O6 |
+| M4 | Annotation tools, color, width, undo/redo, both toolbars | FR-A*, §5 |
+| M5 | Fullscreen, active window, repeat region, include cursor | FR-C2 to C5 |
+| M6 | Pin to screen | FR-P* |
+| M7 | Options dialog, settings file, autostart, auto-save | §4.8 |
+| M8 | Perf budgets enforced (G4), packaging polish, first-run balloon | All goals green in `publish.sh` |
+
+## 12. Open questions
+
+- Loupe zoom level and size: fixed 8× / 120 px, or configurable?
+- Do Fullscreen and Active window captures also open the editor, or stay instant (current: instant)?
+- A DXGI capture fallback for exclusive-fullscreen games: v2?
