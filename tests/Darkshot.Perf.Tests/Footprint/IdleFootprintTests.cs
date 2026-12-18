@@ -22,6 +22,7 @@ public sealed class IdleFootprintTests
     private const uint WmKeyDown = 0x0100;
     private const nuint VkEscape = 0x1B;
     private const nuint VkReturn = 0x0D;
+    private const nuint VkR = 0x52;
     private const uint WmMouseMove = 0x0200;
     private const uint WmLButtonDown = 0x0201;
     private const uint WmLButtonUp = 0x0202;
@@ -162,6 +163,7 @@ public sealed class IdleFootprintTests
         await TestContext.Out.WriteLineAsync($"Private bytes before / after 1st / after 2nd copy: {before / 1024} / {afterFirst / 1024} / {afterSecond / 1024} KB");
         using (Assert.EnterMultipleScope())
         {
+            Assert.That(_app.HasExited, Is.False, "the app must survive drawing and copying");
             Assert.That(FindWindowW("Darkshot.Overlay", null) == 0, Is.True, "Enter must copy and close");
             Assert.That(size, Is.EqualTo((100, 50)), "clipboard CF_DIB size");
             // The first copy loads WIC/COM once and keeps it; any growth on later copies would be a leak.
@@ -176,6 +178,11 @@ public sealed class IdleFootprintTests
         PostMessageW(overlay, WmLButtonDown, MkLButton, Coords(10, 10));
         PostMessageW(overlay, WmMouseMove, MkLButton, Coords(60, 30));
         PostMessageW(overlay, WmLButtonUp, 0, Coords(110, 60));
+        // Draw a rectangle annotation too, so the rasterizer and toolbars run inside the AOT build.
+        PostMessageW(overlay, WmKeyDown, VkR, 0);
+        PostMessageW(overlay, WmLButtonDown, MkLButton, Coords(20, 20));
+        PostMessageW(overlay, WmMouseMove, MkLButton, Coords(60, 40));
+        PostMessageW(overlay, WmLButtonUp, 0, Coords(80, 50));
         PostMessageW(overlay, WmKeyDown, VkReturn, 0);
 
         var clock = Stopwatch.StartNew();
@@ -208,7 +215,15 @@ public sealed class IdleFootprintTests
 
     private static (int Width, int Height) ClipboardDibSize()
     {
-        Assert.That(OpenClipboard(0), Is.True, "OpenClipboard");
+        // Clipboard history (and other viewers) open the clipboard right after each change; retry like the app does.
+        var opened = OpenClipboard(0);
+        for (var attempt = 1; !opened && attempt < 20; attempt++)
+        {
+            Thread.Sleep(25);
+            opened = OpenClipboard(0);
+        }
+
+        Assert.That(opened, Is.True, "OpenClipboard");
         try
         {
             var memory = GetClipboardData(CfDib);

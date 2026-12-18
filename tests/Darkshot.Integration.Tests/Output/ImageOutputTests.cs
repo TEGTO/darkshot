@@ -66,7 +66,15 @@ public sealed class ImageOutputTests
 
     private byte[] ReadClipboard(uint format)
     {
-        Assert.That(OpenClipboard((nint)_window.Handle), Is.True, "OpenClipboard");
+        // Clipboard history (and other viewers) open the clipboard right after each change; retry like the app does.
+        var opened = OpenClipboard((nint)_window.Handle);
+        for (var attempt = 1; !opened && attempt < 20; attempt++)
+        {
+            Thread.Sleep(25);
+            opened = OpenClipboard((nint)_window.Handle);
+        }
+
+        Assert.That(opened, Is.True, "OpenClipboard");
         try
         {
             var memory = GetClipboardData(format);

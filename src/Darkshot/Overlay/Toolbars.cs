@@ -1,0 +1,179 @@
+using System.Drawing;
+using Darkshot.Annotations;
+
+namespace Darkshot.Overlay;
+
+internal enum ToolbarButton
+{
+    Pen,
+    Line,
+    Arrow,
+    Rectangle,
+    Marker,
+    Text,
+    Color,
+    Undo,
+    Copy,
+    Save,
+    Close,
+}
+
+// The two icon-only bars: tools down the right of the selection, actions along its bottom.
+internal sealed record Toolbars(Rectangle Vertical, Rectangle Horizontal, int ButtonSize)
+{
+    public static readonly ToolbarButton[] VerticalButtons =
+        [ToolbarButton.Pen, ToolbarButton.Line, ToolbarButton.Arrow, ToolbarButton.Rectangle, ToolbarButton.Marker, ToolbarButton.Text, ToolbarButton.Color];
+
+    public static readonly ToolbarButton[] HorizontalButtons =
+        [ToolbarButton.Undo, ToolbarButton.Copy, ToolbarButton.Save, ToolbarButton.Close];
+
+    // Outside the selection when there is room on the monitor, else on the other side, else just inside it.
+    public static Toolbars Place(Rectangle selection, Rectangle monitor, int button, int gap)
+    {
+        var vertical = new Size(button, button * VerticalButtons.Length);
+        var x = selection.Right + gap;
+        if (x + vertical.Width > monitor.Right)
+        {
+            x = selection.Left - gap - vertical.Width;
+        }
+
+        if (x < monitor.Left)
+        {
+            x = selection.Right - gap - vertical.Width;
+        }
+
+        var y = Math.Clamp(selection.Bottom - vertical.Height, monitor.Top, Math.Max(monitor.Top, monitor.Bottom - vertical.Height));
+
+        var horizontal = new Size(button * HorizontalButtons.Length, button);
+        var hy = selection.Bottom + gap;
+        if (hy + horizontal.Height > monitor.Bottom)
+        {
+            hy = selection.Top - gap - horizontal.Height;
+        }
+
+        if (hy < monitor.Top)
+        {
+            hy = selection.Bottom - gap - horizontal.Height;
+        }
+
+        var hx = Math.Clamp(selection.Right - horizontal.Width, monitor.Left, Math.Max(monitor.Left, monitor.Right - horizontal.Width));
+
+        return new Toolbars(
+            new Rectangle(new Point(Math.Max(x, monitor.Left), y), vertical),
+            new Rectangle(new Point(hx, Math.Max(hy, monitor.Top)), horizontal),
+            button);
+    }
+
+    public static Tool? ToolOf(ToolbarButton button) => button <= ToolbarButton.Text ? (Tool)(int)button : null;
+
+    public static ToolbarButton ButtonOf(Tool tool) => (ToolbarButton)(int)tool;
+
+    public static string Tooltip(ToolbarButton button) => button switch
+    {
+        ToolbarButton.Pen => "Pen (P)",
+        ToolbarButton.Line => "Line (L)",
+        ToolbarButton.Arrow => "Arrow (A)",
+        ToolbarButton.Rectangle => "Rectangle (R)",
+        ToolbarButton.Marker => "Marker (M)",
+        ToolbarButton.Text => "Text (T)",
+        ToolbarButton.Color => "Color",
+        ToolbarButton.Undo => "Undo (Ctrl+Z)",
+        ToolbarButton.Copy => "Copy (Ctrl+C)",
+        ToolbarButton.Save => "Save (Ctrl+S)",
+        _ => "Close (Esc)",
+    };
+
+    public IEnumerable<(ToolbarButton Button, Rectangle Area)> Buttons()
+    {
+        for (var i = 0; i < VerticalButtons.Length; i++)
+        {
+            yield return (VerticalButtons[i], new Rectangle(Vertical.X, Vertical.Y + (i * ButtonSize), ButtonSize, ButtonSize));
+        }
+
+        for (var i = 0; i < HorizontalButtons.Length; i++)
+        {
+            yield return (HorizontalButtons[i], new Rectangle(Horizontal.X + (i * ButtonSize), Horizontal.Y, ButtonSize, ButtonSize));
+        }
+    }
+
+    public ToolbarButton? HitTest(Point point)
+    {
+        foreach (var (button, area) in Buttons())
+        {
+            if (area.Contains(point))
+            {
+                return button;
+            }
+        }
+
+        return null;
+    }
+
+    public bool Contains(Point point) => Vertical.Contains(point) || Horizontal.Contains(point);
+
+    public Rectangle Area(ToolbarButton button) => Buttons().First(b => b.Button == button).Area;
+
+    // Next to the hovered button, away from the selection; flipped when it would leave the monitor.
+    public Rectangle TooltipFor(ToolbarButton button, Size size, Rectangle selection, Rectangle monitor, int gap)
+    {
+        var area = Area(button);
+        int x, y;
+        if (Array.IndexOf(VerticalButtons, button) >= 0)
+        {
+            var outsideRight = Vertical.Left >= selection.Right;
+            x = outsideRight ? area.Right + gap : area.Left - gap - size.Width;
+            if (x < monitor.Left || x + size.Width > monitor.Right)
+            {
+                x = outsideRight ? area.Left - gap - size.Width : area.Right + gap;
+            }
+
+            y = area.Top + ((area.Height - size.Height) / 2);
+        }
+        else
+        {
+            var below = Horizontal.Top >= selection.Bottom;
+            y = below ? area.Bottom + gap : area.Top - gap - size.Height;
+            if (y < monitor.Top || y + size.Height > monitor.Bottom)
+            {
+                y = below ? area.Top - gap - size.Height : area.Bottom + gap;
+            }
+
+            x = area.Left + ((area.Width - size.Width) / 2);
+        }
+
+        x = Math.Clamp(x, monitor.Left, Math.Max(monitor.Left, monitor.Right - size.Width));
+        y = Math.Clamp(y, monitor.Top, Math.Max(monitor.Top, monitor.Bottom - size.Height));
+        return new Rectangle(new Point(x, y), size);
+    }
+}
+
+// Glyphs drawn on a 16-unit grid centred in each button, as ordinary shapes for the rasterizer.
+internal static class ToolbarIcons
+{
+    private const float Grid = 16;
+
+    public static IEnumerable<Shape> For(ToolbarButton button, Rectangle area, uint color)
+    {
+        var unit = area.Width * 0.6f / Grid;
+        var originX = area.X + ((area.Width - (Grid * unit)) / 2);
+        var originY = area.Y + ((area.Height - (Grid * unit)) / 2);
+        var width = Math.Max(1, (int)MathF.Round(unit * 1.5f));
+        PointF P(float x, float y) => new(originX + (x * unit), originY + (y * unit));
+        Shape Stroke(params PointF[] points) => new(Tool.Pen, color, width, points);
+
+        return button switch
+        {
+            ToolbarButton.Pen => [Stroke(P(3, 13), P(3, 10.5f), P(11, 2.5f), P(13.5f, 5), P(5.5f, 13), P(3, 13)), Stroke(P(9.5f, 4), P(12, 6.5f))],
+            ToolbarButton.Line => [Stroke(P(3, 13), P(13, 3))],
+            ToolbarButton.Arrow => [Stroke(P(3, 13), P(13, 3)), Stroke(P(7, 3), P(13, 3), P(13, 9))],
+            ToolbarButton.Rectangle => [Stroke(P(2.5f, 4), P(13.5f, 4), P(13.5f, 12), P(2.5f, 12), P(2.5f, 4))],
+            ToolbarButton.Marker => [new Shape(Tool.Marker, color, width, [P(3, 12), P(13, 12)]), Stroke(P(5, 9), P(11, 3))],
+            ToolbarButton.Text => [Stroke(P(3, 3), P(13, 3)), Stroke(P(8, 3), P(8, 13))],
+            ToolbarButton.Undo => [Stroke(P(4, 6), P(10, 6), P(12.5f, 7), P(13.5f, 9.5f), P(12.5f, 12), P(10, 13), P(6, 13)), Stroke(P(7, 3), P(4, 6), P(7, 9))],
+            ToolbarButton.Copy => [Stroke(P(5.5f, 5.5f), P(13, 5.5f), P(13, 13), P(5.5f, 13), P(5.5f, 5.5f)), Stroke(P(3, 10.5f), P(3, 3), P(10.5f, 3))],
+            ToolbarButton.Save => [Stroke(P(8, 2), P(8, 10)), Stroke(P(4.5f, 6.5f), P(8, 10), P(11.5f, 6.5f)), Stroke(P(3, 10), P(3, 13.5f), P(13, 13.5f), P(13, 10))],
+            ToolbarButton.Close => [Stroke(P(4, 4), P(12, 12)), Stroke(P(12, 4), P(4, 12))],
+            _ => [], // Color is a filled swatch, painted by the renderer
+        };
+    }
+}

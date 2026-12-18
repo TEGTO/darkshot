@@ -1,0 +1,92 @@
+using System.Drawing;
+
+namespace Darkshot.Annotations;
+
+internal static class ShapeGeometry
+{
+    private const float MarkerAlpha = 0.4f;
+    // tan(22.5°): below this ratio a drag snaps to the axis, above it to the diagonal.
+    private const float AxisSnap = 0.4142f;
+
+    public static float StrokeWidth(Shape shape) => shape.Tool == Tool.Marker ? shape.Width * 4f : shape.Width;
+
+    public static float Opacity(Shape shape) => shape.Tool == Tool.Marker ? MarkerAlpha : 1f;
+
+    public static int TextHeight(int width) => 10 + (width * 3);
+
+    // Shift: lines and arrows snap to 45° steps, rectangles become squares.
+    public static Point Constrain(Tool tool, Point start, Point end)
+    {
+        int dx = end.X - start.X, dy = end.Y - start.Y;
+        int ax = Math.Abs(dx), ay = Math.Abs(dy);
+        if (tool == Tool.Rectangle)
+        {
+            var side = Math.Max(ax, ay);
+            return new Point(start.X + (Math.Sign(dx) * side), start.Y + (Math.Sign(dy) * side));
+        }
+
+        if (tool is not (Tool.Line or Tool.Arrow))
+        {
+            return end;
+        }
+
+        if (ay < ax * AxisSnap)
+        {
+            return new Point(end.X, start.Y);
+        }
+
+        if (ax < ay * AxisSnap)
+        {
+            return new Point(start.X, end.Y);
+        }
+
+        var d = Math.Max(ax, ay);
+        return new Point(start.X + (Math.Sign(dx) * d), start.Y + (Math.Sign(dy) * d));
+    }
+
+    public static (PointF ShaftEnd, PointF[] Head) ArrowHead(PointF start, PointF tip, float width)
+    {
+        var length = 6 + (width * 3);
+        float dx = tip.X - start.X, dy = tip.Y - start.Y;
+        var distance = MathF.Max(MathF.Sqrt((dx * dx) + (dy * dy)), 0.001f);
+        float ux = dx / distance, uy = dy / distance;
+        // Short arrows get a proportionally smaller head instead of one bigger than the arrow.
+        length = MathF.Min(length, distance);
+        var half = length * 0.5f;
+        var back = new PointF(tip.X - (ux * length), tip.Y - (uy * length));
+        PointF[] head = [tip, new(back.X - (uy * half), back.Y + (ux * half)), new(back.X + (uy * half), back.Y - (ux * half))];
+        // The shaft stops inside the head so its round cap never pokes out of the tip.
+        var shaftEnd = new PointF(tip.X - (ux * length * 0.7f), tip.Y - (uy * length * 0.7f));
+        return (shaftEnd, head);
+    }
+
+    public static Rectangle Bounds(Shape shape)
+    {
+        if (shape.Text is { } text)
+        {
+            var origin = shape.Points[0];
+            return new Rectangle((int)MathF.Floor(origin.X), (int)MathF.Floor(origin.Y), text.Width, text.Height);
+        }
+
+        if (shape.Points.Count == 0)
+        {
+            return Rectangle.Empty;
+        }
+
+        float left = float.MaxValue, top = float.MaxValue, right = float.MinValue, bottom = float.MinValue;
+        foreach (var p in shape.Points)
+        {
+            left = MathF.Min(left, p.X);
+            top = MathF.Min(top, p.Y);
+            right = MathF.Max(right, p.X);
+            bottom = MathF.Max(bottom, p.Y);
+        }
+
+        var width = StrokeWidth(shape);
+        // Anti-aliasing reaches half a pixel past the stroke; the arrow head is wider than the stroke.
+        var pad = (shape.Tool == Tool.Arrow ? 6 + (width * 3) : width / 2) + 1;
+        return Rectangle.FromLTRB(
+            (int)MathF.Floor(left - pad), (int)MathF.Floor(top - pad),
+            (int)MathF.Ceiling(right + pad), (int)MathF.Ceiling(bottom + pad));
+    }
+}

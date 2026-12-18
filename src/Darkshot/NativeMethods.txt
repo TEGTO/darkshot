@@ -4,6 +4,7 @@ BeginPaint
 BitBlt
 BufferedPaintInit
 BufferedPaintUnInit
+ChooseColor
 CloseClipboard
 CLSID_WICImagingFactory
 CoCreateInstance
@@ -28,6 +29,7 @@ EndPaint
 FillRect
 FrameRect
 GdiFlush
+GetBufferedPaintBits
 GetCurrentProcess
 GetCursorPos
 GetDC
@@ -50,7 +52,9 @@ GUID_ContainerFormatJpeg
 GUID_ContainerFormatPng
 GUID_WICPixelFormat24bppBGR
 GUID_WICPixelFormat32bppBGR
+IDC_ARROW
 IDC_CROSS
+IDC_IBEAM
 IDC_SIZEALL
 IDC_SIZENESW
 IDC_SIZENS
@@ -61,6 +65,7 @@ IPropertyBag2
 IWICBitmapEncoder
 IWICBitmapFrameEncode
 IWICImagingFactory
+KillTimer
 LoadCursor
 LoadImage
 MonitorFromPoint
@@ -83,6 +88,7 @@ SetForegroundWindow
 SetProcessWorkingSetSize
 SetStretchBltMode
 SetTextColor
+SetTimer
 SetWindowLongPtr
 Shell_NotifyIcon
 ShowWindow
@@ -93,6 +99,7 @@ UnregisterClass
 UnregisterHotKey
 UpdateWindow
 WM_APP
+WM_CHAR
 WM_DISPLAYCHANGE
 WM_ERASEBKGND
 WM_HOTKEY
@@ -101,7 +108,9 @@ WM_LBUTTONDBLCLK
 WM_LBUTTONDOWN
 WM_LBUTTONUP
 WM_MOUSEMOVE
+WM_MOUSEWHEEL
 WM_NULL
 WM_PAINT
 WM_RBUTTONUP
 WM_SETCURSOR
+WM_TIMER

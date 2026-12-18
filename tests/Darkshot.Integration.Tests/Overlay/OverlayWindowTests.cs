@@ -12,6 +12,8 @@ public sealed class OverlayWindowTests
 {
     private const ushort VkEscape = 0x1B;
     private const ushort VkReturn = 0x0D;
+    private const nuint MkLButton = 0x0001;
+    private const uint Red = 0xFF3B30; // AnnotationStyle default
 
     private readonly List<(OverlayAction Action, Rectangle? Selection)> _finished = [];
     private OverlayWindow _overlay = null!;
@@ -77,6 +79,91 @@ public sealed class OverlayWindowTests
         Send(PInvoke.WM_PAINT, 0, 0);
 
         Assert.That(_finished, Is.Empty);
+    }
+
+    [Test]
+    public void RectangleTool_DragInsideSelection_IsFlattenedIntoCrop()
+    {
+        var selection = Select(100, 100, 300, 300);
+        Send(PInvoke.WM_KEYDOWN, 'R', 0);
+
+        Send(PInvoke.WM_LBUTTONDOWN, 0, Coords(150, 150));
+        Send(PInvoke.WM_MOUSEMOVE, MkLButton, Coords(200, 200));
+        Send(PInvoke.WM_LBUTTONUP, 0, Coords(250, 250));
+        var image = _overlay.Crop(selection);
+        uint At(int x, int y) => image.Pixels[((y - selection.Y) * image.Width) + (x - selection.X)] & 0xFFFFFF;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_overlay.State.Selection, Is.EqualTo(selection), "drawing must not move the selection");
+            Assert.That(At(200, 150), Is.EqualTo(Red), "top edge of the rectangle");
+            Assert.That(At(200, 200), Is.Zero, "inside the rectangle stays the captured (black) pixels");
+        }
+    }
+
+    [Test]
+    public void TextTool_TypedCharacters_AreFlattenedIntoCrop()
+    {
+        var selection = Select(100, 100, 400, 300);
+        Send(PInvoke.WM_KEYDOWN, 'T', 0);
+        Send(PInvoke.WM_LBUTTONDOWN, 0, Coords(150, 150));
+        Send(PInvoke.WM_LBUTTONUP, 0, Coords(150, 150));
+
+        Send(PInvoke.WM_CHAR, 'H', 0);
+        Send(PInvoke.WM_CHAR, 'i', 0);
+        Send(PInvoke.WM_KEYDOWN, VkReturn, 0);
+        var image = _overlay.Crop(selection);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_finished, Is.Empty, "Enter while typing commits the text instead of copying");
+            Assert.That(_overlay.Session.Editor.Shapes.Single().Tool.ToString(), Is.EqualTo("Text"));
+            Assert.That(image.Pixels.Count(p => (p & 0xFFFFFF) == Red), Is.GreaterThan(20), "solid text pixels");
+        }
+    }
+
+    [Test]
+    public void MouseWheel_WithTool_ChangesWidth()
+    {
+        Select(100, 100, 300, 300);
+        Send(PInvoke.WM_KEYDOWN, 'P', 0);
+
+        Send(PInvoke.WM_MOUSEWHEEL, (nuint)(2 * 120) << 16, Coords(150, 150));
+
+        Assert.That(_overlay.Session.Editor.Style.Width, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void ToolbarCopyButton_FinishesWithCopy()
+    {
+        var selection = Select(100, 100, 300, 300);
+        var copy = _overlay.Session.Toolbars!.Area(ToolbarButton.Copy);
+
+        Send(PInvoke.WM_LBUTTONDOWN, 0, Coords(copy.X + 5, copy.Y + 5));
+
+        Assert.That(_finished, Is.EqualTo(new[] { (OverlayAction.Copy, (Rectangle?)selection) }));
+    }
+
+    [Test]
+    public void ToolbarUndoButton_RemovesLastShape()
+    {
+        Select(100, 100, 300, 300);
+        Send(PInvoke.WM_KEYDOWN, 'L', 0);
+        Send(PInvoke.WM_LBUTTONDOWN, 0, Coords(150, 150));
+        Send(PInvoke.WM_LBUTTONUP, 0, Coords(200, 200));
+        var undo = _overlay.Session.Toolbars!.Area(ToolbarButton.Undo);
+
+        Send(PInvoke.WM_LBUTTONDOWN, 0, Coords(undo.X + 5, undo.Y + 5));
+        Send(PInvoke.WM_LBUTTONUP, 0, Coords(undo.X + 5, undo.Y + 5));
+
+        Assert.That(_overlay.Session.Editor.Shapes, Is.Empty);
+    }
+
+    private Rectangle Select(int left, int top, int right, int bottom)
+    {
+        Send(PInvoke.WM_LBUTTONDOWN, 0, Coords(left, top));
+        Send(PInvoke.WM_LBUTTONUP, 0, Coords(right, bottom));
+        return Rectangle.FromLTRB(left, top, right, bottom);
     }
 
     private static nint Coords(int x, int y) => (y << 16) | x;

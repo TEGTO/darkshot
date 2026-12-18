@@ -29,7 +29,7 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 ## 3. Technical constraints
 
 - C# on .NET 10, compiled with **Native AOT** into a single native exe. No JIT and no runtime load at startup.
-- Raw Win32 and GDI through **CsWin32**, with marshaling disabled (blittable, AOT-safe). No WinForms, WPF, MAUI or GDI+ (`System.Drawing.Common`) in the app. The BCL value types `System.Drawing.Point/Size/Rectangle` are fine and used for geometry.
+- Raw Win32 and GDI through **CsWin32**, with marshaling disabled (blittable, AOT-safe). No WinForms, WPF, MAUI or GDI+ (`System.Drawing.Common`) in the app. The BCL value types `System.Drawing.Point/Size/Rectangle` are fine and used for geometry. Annotations and toolbar icons use a small built-in anti-aliased rasterizer (strokes as distance-field capsules, one coverage mask per shape) that writes straight into the buffered-paint DIB and the exported image, so there is no Direct2D or GDI+ to load.
 - Images are encoded with **WIC** (built into Windows): PNG, JPEG and BMP.
 - Settings are stored as JSON through a source-generated `System.Text.Json` context (AOT-safe, no reflection).
 - Per-Monitor-V2 DPI awareness (`app.manifest`).
@@ -81,11 +81,11 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 
 ### 4.5 Annotations
 
-- FR-A1 tools: **Pen** (P), **Line** (L), **Arrow** (A), **Rectangle** (R), **Marker / highlighter** (M, semi-transparent), **Text** (T).
-- FR-A2: Color picker: 8 preset swatches plus a custom color (`ChooseColor`). The last color is remembered.
-- FR-A3: Stroke width: mouse wheel while a tool is active (1–20 px), with a small transient readout.
+- FR-A1 tools: **Pen** (P), **Line** (L), **Arrow** (A), **Rectangle** (R), **Marker / highlighter** (M, freehand, 40% opacity, 4× the stroke width; overlapping parts of one stroke do not darken), **Text** (T). Pressing a tool key or button again goes back to moving the selection. With a tool active, dragging inside the selection draws; the handles still resize it. Annotations are clipped to the selection.
+- FR-A2: Color: the swatch button opens the native color dialog (`ChooseColor`) with 8 presets in its custom slots. The last color (default red `#FF3B30`) and width are remembered for the app’s lifetime (persisted from M7).
+- FR-A3: Stroke width: mouse wheel while a tool is active (1–20 px, default 3), shown as "Width N" in the size label for 1 s.
 - FR-A4: Shift constrains a line or arrow to 45° steps and a rectangle to a square.
-- FR-A5: Text tool: click to place a text box (temporary EDIT control) and press Enter or click away to commit. The font follows the stroke width.
+- FR-A5: Text tool: click to place inline text (typed straight onto the overlay with a caret, no EDIT control), Enter or clicking away commits, Esc or right-click cancels, Backspace deletes. While typing, letter keys type instead of switching tools. The font (Segoe UI semibold, grayscale anti-aliasing so no ClearType fringes are baked in) follows the stroke width.
 - FR-A6: Undo (Ctrl+Z) and redo (Ctrl+Y / Ctrl+Shift+Z) without a limit while the overlay is open.
 - FR-A7: Annotations are stored as vector shapes and only flattened into pixels on output.
 - FR-A8: Moving or resizing the selection after annotating keeps the annotations at their screen positions.
@@ -129,7 +129,7 @@ One small native dialog, opened from the tray menu:
 
 - Nothing over the capture except: the dim, the selection border (1 px violet `#8B5CF6`), the handles, the size label, the loupe and **two compact icon-only toolbars**.
 - **Vertical toolbar** (right of the selection): Pen · Line · Arrow · Rectangle · Marker · Text · Color swatch.
-- **Horizontal toolbar** (below the selection): Undo · Pin · Copy · Save · Close.
+- **Horizontal toolbar** (below the selection): Undo · Copy · Save · Close (Pin joins in M6).
 - The toolbars flip to the other side or inside the selection when they would leave the monitor. They never cross monitor edges.
 - Dark theme: toolbar background `#1E1E24`, icons `#E6E6EB`, active tool in violet, 28 px buttons, 1 px separators, no labels.
 - Tooltips show the name and shortcut, e.g. "Arrow (A)".
@@ -203,7 +203,7 @@ Tooling matches the author's other .NET projects:
 | M1 ✅ | Tray menu, hotkeys, AOT idle baseline | G1, G2 and G6 measured and passing |
 | M2 ✅ | Capture, overlay, selection, handles, size label, magnifier | Region capture visible < 100 ms (G3) |
 | M3 ✅ | Copy, save, formats, filename pattern | FR-O1, O2, O5, O6 |
-| M4 | Annotation tools, color, width, undo/redo, both toolbars | FR-A*, §5 |
+| M4 ✅ | Annotation tools, color, width, undo/redo, both toolbars | FR-A*, §5 |
 | M5 | Fullscreen, active window, repeat region, include cursor | FR-C2 to C5 |
 | M6 | Pin to screen | FR-P* |
 | M7 | Options dialog, settings file, autostart, auto-save | §4.8 |

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Drawing;
+using Darkshot.Annotations;
 using Darkshot.Capture;
 using Darkshot.Logging;
 using Darkshot.Native;
@@ -24,6 +25,8 @@ internal sealed unsafe class AppController : IDisposable
     private readonly HotkeyRegistry _hotkeys;
     private readonly uint _taskbarCreatedMessage;
     private readonly AppSettings _settings = new();
+    private readonly AnnotationStyle _style = new();
+    private readonly ColorPicker _colors = new();
     private readonly ImageOutput _output;
     private OverlayWindow? _overlay;
     private (OverlayAction Action, Rectangle? Selection) _finished;
@@ -125,7 +128,7 @@ internal sealed unsafe class AppController : IDisposable
 
         var clock = Stopwatch.StartNew();
         var capture = CapturedScreen.Capture(CapturedScreen.VirtualScreen());
-        _overlay = new OverlayWindow(capture, OnOverlayFinished);
+        _overlay = new OverlayWindow(capture, OnOverlayFinished, _style, _colors);
         _overlay.Show();
         _log.Information($"Region overlay shown in {clock.ElapsedMilliseconds} ms ({capture.ScreenBounds.Width}x{capture.ScreenBounds.Height})");
     }

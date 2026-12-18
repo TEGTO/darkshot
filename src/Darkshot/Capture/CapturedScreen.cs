@@ -2,6 +2,7 @@ using System.Drawing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
+using Darkshot.Native;
 using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Darkshot.Capture;
@@ -76,52 +77,5 @@ internal sealed unsafe class CapturedScreen : IDisposable
         _disposed = true;
         _original.Dispose();
         _dimmed.Dispose();
-    }
-
-    private sealed class DibSurface : IDisposable
-    {
-        private readonly HBITMAP _bitmap;
-        private readonly HGDIOBJ _previous;
-        private readonly void* _bits;
-        private readonly int _pixelCount;
-
-        public DibSurface(Size size)
-        {
-            _pixelCount = size.Width * size.Height;
-            var info = new BITMAPINFO
-            {
-                bmiHeader = new BITMAPINFOHEADER
-                {
-                    biSize = (uint)sizeof(BITMAPINFOHEADER),
-                    biWidth = size.Width,
-                    biHeight = -size.Height, // negative = top-down rows, so pixel index = y * width + x
-                    biPlanes = 1,
-                    biBitCount = 32,
-                    biCompression = 0, // BI_RGB
-                },
-            };
-
-            void* bits;
-            _bitmap = PInvoke.CreateDIBSection(HDC.Null, &info, DIB_USAGE.DIB_RGB_COLORS, &bits, HANDLE.Null, 0);
-            if (_bitmap.IsNull)
-            {
-                throw new InvalidOperationException($"CreateDIBSection failed for {size.Width}x{size.Height}.");
-            }
-
-            _bits = bits;
-            Dc = PInvoke.CreateCompatibleDC(HDC.Null);
-            _previous = PInvoke.SelectObject(Dc, new HGDIOBJ(_bitmap.Value));
-        }
-
-        public HDC Dc { get; }
-
-        public Span<uint> Pixels() => new(_bits, _pixelCount);
-
-        public void Dispose()
-        {
-            PInvoke.SelectObject(Dc, _previous);
-            PInvoke.DeleteDC(Dc);
-            PInvoke.DeleteObject(new HGDIOBJ(_bitmap.Value));
-        }
     }
 }

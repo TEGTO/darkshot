@@ -1,4 +1,5 @@
 using System.Drawing;
+using Darkshot.Annotations;
 using Darkshot.Capture;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -14,12 +15,19 @@ internal sealed unsafe class OverlayRenderer : IDisposable
     private const uint Panel = 0x00241E1E;     // #1E1E24
     private const uint Text = 0x00EBE6E6;      // #E6E6EB
     private const uint Grid = 0x00403838;      // subtle grid on the loupe
+    private const uint Active = 0x00503A3B;    // #3B3A50, selected tool
+    private const uint Hover = 0x0036302E;     // #2E3036
+    private const uint AccentRgb = 0x8B5CF6;   // rasterizer colours are 0xRRGGBB
+    private const uint IconRgb = 0xE6E6EB;
 
     private readonly CapturedScreen _capture;
     private readonly OverlayMetrics _metrics;
     private readonly HBRUSH _accent;
     private readonly HBRUSH _panel;
     private readonly HBRUSH _grid;
+    private readonly HBRUSH _active;
+    private readonly HBRUSH _hover;
+    private readonly HBRUSH _icon;
     private readonly HFONT _font;
     private readonly HDC _measureDc;
     private readonly HGDIOBJ _measurePreviousFont;
@@ -32,6 +40,9 @@ internal sealed unsafe class OverlayRenderer : IDisposable
         _accent = PInvoke.CreateSolidBrush(new COLORREF(Accent));
         _panel = PInvoke.CreateSolidBrush(new COLORREF(Panel));
         _grid = PInvoke.CreateSolidBrush(new COLORREF(Grid));
+        _active = PInvoke.CreateSolidBrush(new COLORREF(Active));
+        _hover = PInvoke.CreateSolidBrush(new COLORREF(Hover));
+        _icon = PInvoke.CreateSolidBrush(new COLORREF(Text));
         fixed (char* face = "Segoe UI")
         {
             _font = PInvoke.CreateFont(-(int)Math.Round(12 * dpi / 96.0), 0, 0, 0, 400, 0, 0, 0, FONT_CHARSET.DEFAULT_CHARSET,
@@ -55,8 +66,11 @@ internal sealed unsafe class OverlayRenderer : IDisposable
         return new Size(rect.right - rect.left + (padding * 2), rect.bottom - rect.top + padding);
     }
 
-    public void Paint(HDC dc, Rectangle clip, OverlayState state, OverlayFrame frame)
+    // Bits are the paint buffer's pixels (top-down, Stride apart, pixel 0 at clip's top-left); empty when painting
+    // straight to the window, in which case annotations and icons are skipped rather than drawn wrong.
+    public void Paint(HDC dc, Span<uint> bits, int stride, Rectangle clip, OverlaySession session, OverlayFrame frame)
     {
+        var state = session.State;
         PInvoke.BitBlt(dc, clip.X, clip.Y, clip.Width, clip.Height, _capture.DimmedDc, clip.X, clip.Y, ROP_CODE.SRCCOPY);
 
         if (frame.Selection is { } selection)
@@ -65,12 +79,26 @@ internal sealed unsafe class OverlayRenderer : IDisposable
             if (!visible.IsEmpty)
             {
                 PInvoke.BitBlt(dc, visible.X, visible.Y, visible.Width, visible.Height, _capture.OriginalDc, visible.X, visible.Y, ROP_CODE.SRCCOPY);
+                if (!bits.IsEmpty)
+                {
+                    PInvoke.GdiFlush(); // the blits must land before the rasterizer writes over them
+                    var canvas = new Canvas(bits, clip.Width, clip.Height, stride, clip.Location, visible);
+                    foreach (var shape in session.Editor.All)
+                    {
+                        Rasterizer.Draw(canvas, shape);
+                    }
+                }
             }
 
             Frame(dc, Rectangle.Inflate(selection, 1, 1), _accent);
             if (state.Mode != OverlayMode.Creating)
             {
                 PaintHandles(dc, selection);
+            }
+
+            if (session.Editor.Caret is { } caret)
+            {
+                Fill(dc, Rectangle.Intersect(caret, selection), _accent);
             }
         }
 
@@ -80,9 +108,63 @@ internal sealed unsafe class OverlayRenderer : IDisposable
             DrawText(dc, label, text, DRAW_TEXT_FORMAT.DT_CENTER | DRAW_TEXT_FORMAT.DT_VCENTER | DRAW_TEXT_FORMAT.DT_SINGLELINE);
         }
 
+        if (frame.Toolbars is { } toolbars)
+        {
+            PaintToolbars(dc, bits, stride, clip, frame, toolbars);
+        }
+
+        if (frame is { Tooltip: { } tooltip, TooltipText: { } tip })
+        {
+            Fill(dc, tooltip, _panel);
+            DrawText(dc, tooltip, tip, DRAW_TEXT_FORMAT.DT_CENTER | DRAW_TEXT_FORMAT.DT_VCENTER | DRAW_TEXT_FORMAT.DT_SINGLELINE);
+        }
+
         if (frame.Loupe is { } loupe)
         {
             PaintLoupe(dc, loupe, state.Cursor);
+        }
+    }
+
+    private void PaintToolbars(HDC dc, Span<uint> bits, int stride, Rectangle clip, OverlayFrame frame, Toolbars toolbars)
+    {
+        Fill(dc, toolbars.Vertical, _panel);
+        Fill(dc, toolbars.Horizontal, _panel);
+        foreach (var (button, area) in toolbars.Buttons())
+        {
+            if (Toolbars.ToolOf(button) is { } tool && tool == frame.ActiveTool)
+            {
+                Fill(dc, area, _active);
+            }
+            else if (button == frame.Hovered)
+            {
+                Fill(dc, area, _hover);
+            }
+
+            if (button == ToolbarButton.Color)
+            {
+                var inset = area.Width * 3 / 10;
+                var swatch = Rectangle.Inflate(area, -inset, -inset);
+                var brush = PInvoke.CreateSolidBrush(ColorPicker.ToColorRef(frame.Color));
+                Fill(dc, swatch, brush);
+                PInvoke.DeleteObject(new HGDIOBJ(brush.Value));
+                Frame(dc, swatch, _icon);
+            }
+        }
+
+        if (bits.IsEmpty)
+        {
+            return;
+        }
+
+        PInvoke.GdiFlush();
+        var canvas = new Canvas(bits, clip.Width, clip.Height, stride, clip.Location, clip);
+        foreach (var (button, area) in toolbars.Buttons())
+        {
+            var active = Toolbars.ToolOf(button) is { } tool && tool == frame.ActiveTool;
+            foreach (var glyph in ToolbarIcons.For(button, area, active ? AccentRgb : IconRgb))
+            {
+                Rasterizer.Draw(canvas, glyph);
+            }
         }
     }
 
@@ -100,6 +182,9 @@ internal sealed unsafe class OverlayRenderer : IDisposable
         PInvoke.DeleteObject(new HGDIOBJ(_accent.Value));
         PInvoke.DeleteObject(new HGDIOBJ(_panel.Value));
         PInvoke.DeleteObject(new HGDIOBJ(_grid.Value));
+        PInvoke.DeleteObject(new HGDIOBJ(_active.Value));
+        PInvoke.DeleteObject(new HGDIOBJ(_hover.Value));
+        PInvoke.DeleteObject(new HGDIOBJ(_icon.Value));
     }
 
     private static RECT ToRect(Rectangle r) => new() { left = r.Left, top = r.Top, right = r.Right, bottom = r.Bottom };

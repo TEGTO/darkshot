@@ -1,4 +1,5 @@
 using System.Drawing;
+using Darkshot.Annotations;
 using Darkshot.Overlay;
 
 namespace Darkshot.Tests.Overlay;
@@ -9,7 +10,10 @@ public sealed class OverlayFrameTests
     private static readonly Rectangle Monitor = new(0, 0, 1000, 800);
 
     private static OverlayFrame Build(OverlayState state) =>
-        OverlayFrame.Build(state, Metrics, _ => new Size(60, 20), _ => Monitor);
+        OverlayFrame.Build(Session(state), Metrics, _ => new Size(60, 20), _ => Monitor);
+
+    private static OverlaySession Session(OverlayState state) =>
+        new(state, new AnnotationEditor(new AnnotationStyle(), (_, h) => new TextMask(0, h, [])), Metrics, _ => Monitor);
 
     [Test]
     public void Build_NoSelection_OnlyLoupe()

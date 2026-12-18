@@ -17,6 +17,15 @@ internal enum OverlayKey
     Enter,
     C,
     S,
+    Z,
+    Y,
+    P,
+    L,
+    A,
+    R,
+    M,
+    T,
+    Backspace,
     Left,
     Up,
     Right,
@@ -143,8 +152,6 @@ internal sealed class OverlayState(Rectangle bounds, int handleTolerance)
                 return OverlayAction.Copy;
             case OverlayKey.S when ctrl:
                 return OverlayAction.Save;
-            case OverlayKey.C or OverlayKey.S:
-                return OverlayAction.None;
         }
 
         var step = shift ? ShiftNudge : 1;
@@ -153,8 +160,14 @@ internal sealed class OverlayState(Rectangle bounds, int handleTolerance)
             OverlayKey.Left => new Size(-step, 0),
             OverlayKey.Right => new Size(step, 0),
             OverlayKey.Up => new Size(0, -step),
-            _ => new Size(0, step),
+            OverlayKey.Down => new Size(0, step),
+            _ => Size.Empty,
         };
+        if (delta.IsEmpty)
+        {
+            return OverlayAction.None;
+        }
+
         Selection = SelectionGeometry.Move(selection, delta, Bounds);
         return OverlayAction.None;
     }

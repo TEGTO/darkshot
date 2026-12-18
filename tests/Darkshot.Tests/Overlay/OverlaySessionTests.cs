@@ -1,0 +1,221 @@
+using System.Drawing;
+using Darkshot.Annotations;
+using Darkshot.Overlay;
+
+namespace Darkshot.Tests.Overlay;
+
+public sealed class OverlaySessionTests
+{
+    private static readonly Rectangle Monitor = new(0, 0, 1920, 1080);
+    private static readonly Rectangle Selected = Rectangle.FromLTRB(400, 300, 900, 700);
+
+    private OverlaySession _session = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        var editor = new AnnotationEditor(new AnnotationStyle(), (text, height) => new TextMask(text.Length * 10, height, new byte[text.Length * 10 * height]));
+        _session = new OverlaySession(new OverlayState(Monitor, 7), editor, OverlayMetrics.ForDpi(96), _ => Monitor);
+        _session.MouseDown(Selected.Location);
+        _session.MouseUp(new Point(Selected.Right, Selected.Bottom), shift: false);
+    }
+
+    [Test]
+    public void Toolbars_OnlyWhileSelected()
+    {
+        var shown = _session.Toolbars;
+        _session.MouseDown(new Point(450, 450)); // starts moving the selection
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(shown, Is.Not.Null);
+            Assert.That(_session.Toolbars, Is.Null);
+        }
+    }
+
+    [TestCase("P", "Pen")]
+    [TestCase("A", "Arrow")]
+    [TestCase("T", "Text")]
+    public void KeyDown_ToolLetter_TogglesTool(string key, string tool)
+    {
+        _session.KeyDown(Enum.Parse<OverlayKey>(key), shift: false, ctrl: false);
+        var picked = _session.Editor.Tool;
+        _session.KeyDown(Enum.Parse<OverlayKey>(key), shift: false, ctrl: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(picked.ToString(), Is.EqualTo(tool));
+            Assert.That(_session.Editor.Tool, Is.Null, "pressing it again goes back to moving the selection");
+        }
+    }
+
+    [Test]
+    public void Drag_WithToolInsideSelection_DrawsInsteadOfMoving()
+    {
+        _session.KeyDown(OverlayKey.R, shift: false, ctrl: false);
+
+        _session.MouseDown(new Point(450, 450));
+        _session.MouseMove(new Point(550, 550), shift: false);
+        _session.MouseUp(new Point(560, 560), shift: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_session.State.Selection, Is.EqualTo(Selected));
+            Assert.That(_session.Editor.Shapes, Has.Count.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public void Drag_WithToolOnHandle_StillResizes()
+    {
+        _session.KeyDown(OverlayKey.P, shift: false, ctrl: false);
+
+        _session.MouseDown(new Point(Selected.Right, Selected.Bottom));
+        _session.MouseMove(new Point(1000, 800), shift: false);
+        _session.MouseUp(new Point(1000, 800), shift: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_session.State.Selection, Is.EqualTo(Rectangle.FromLTRB(400, 300, 1000, 800)));
+            Assert.That(_session.Editor.Shapes, Is.Empty);
+        }
+    }
+
+    [TestCase("Copy", "Copy")]
+    [TestCase("Save", "Save")]
+    [TestCase("Close", "Close")]
+    public void MouseDown_ActionButton_FinishesWithAction(string button, string action)
+    {
+        var area = _session.Toolbars!.Area(Enum.Parse<ToolbarButton>(button));
+
+        var result = _session.MouseDown(new Point(area.X + 5, area.Y + 5));
+
+        Assert.That(result.Action.ToString(), Is.EqualTo(action));
+    }
+
+    [Test]
+    public void MouseDown_ColorButton_AsksForColor()
+    {
+        var area = _session.Toolbars!.Area(ToolbarButton.Color);
+
+        Assert.That(_session.MouseDown(new Point(area.X + 5, area.Y + 5)).PickColor, Is.True);
+    }
+
+    [Test]
+    public void Typing_LettersGoToTextNotTools()
+    {
+        StartTyping();
+
+        _session.KeyDown(OverlayKey.P, shift: false, ctrl: false);
+        _session.Char('p');
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_session.Editor.Tool, Is.EqualTo(Tool.Text));
+            Assert.That(_session.Editor.Current!.Text!.Width, Is.EqualTo(10));
+        }
+    }
+
+    [Test]
+    public void Typing_Escape_CancelsTextWithoutClosing()
+    {
+        StartTyping();
+        _session.Char('x');
+
+        var result = _session.KeyDown(OverlayKey.Escape, shift: false, ctrl: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Action, Is.EqualTo(OverlayAction.None));
+            Assert.That(_session.Editor.IsTyping, Is.False);
+            Assert.That(_session.State.Selection, Is.EqualTo(Selected));
+        }
+    }
+
+    [Test]
+    public void Typing_CtrlC_CommitsTextThenCopies()
+    {
+        StartTyping();
+        _session.Char('x');
+
+        var result = _session.KeyDown(OverlayKey.C, shift: false, ctrl: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Action, Is.EqualTo(OverlayAction.Copy));
+            Assert.That(_session.Editor.Shapes, Has.Count.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public void Typing_RightClick_CancelsText()
+    {
+        StartTyping();
+
+        var result = _session.RightClick();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Action, Is.EqualTo(OverlayAction.None));
+            Assert.That(_session.Editor.IsTyping, Is.False);
+        }
+    }
+
+    [Test]
+    public void CtrlZ_ThenCtrlShiftZ_UndoesAndRedoes()
+    {
+        _session.KeyDown(OverlayKey.L, shift: false, ctrl: false);
+        _session.MouseDown(new Point(450, 450));
+        _session.MouseUp(new Point(500, 500), shift: false);
+
+        _session.KeyDown(OverlayKey.Z, shift: false, ctrl: true);
+        var afterUndo = _session.Editor.Shapes.Count;
+        _session.KeyDown(OverlayKey.Z, shift: true, ctrl: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(afterUndo, Is.Zero);
+            Assert.That(_session.Editor.Shapes, Has.Count.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public void Wheel_WithoutTool_Ignored_WithTool_ChangesWidthAndShowsReadout()
+    {
+        _session.Wheel(2);
+        var untouched = _session.Editor.Style.Width;
+        _session.KeyDown(OverlayKey.P, shift: false, ctrl: false);
+
+        _session.Wheel(2);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(untouched, Is.EqualTo(3));
+            Assert.That(_session.Editor.Style.Width, Is.EqualTo(5));
+            Assert.That(_session.WidthReadout, Is.True);
+        }
+    }
+
+    [Test]
+    public void DoubleClick_WithTool_DoesNotCopy()
+    {
+        _session.KeyDown(OverlayKey.P, shift: false, ctrl: false);
+
+        Assert.That(_session.DoubleClick(new Point(450, 450)).Action, Is.EqualTo(OverlayAction.None));
+    }
+
+    [Test]
+    public void SetColor_ChangesStyle()
+    {
+        _session.SetColor(0x123456);
+
+        Assert.That(_session.Editor.Style.Color, Is.EqualTo(0x123456u));
+    }
+
+    private void StartTyping()
+    {
+        _session.KeyDown(OverlayKey.T, shift: false, ctrl: false);
+        _session.MouseDown(new Point(450, 450));
+        _session.MouseUp(new Point(450, 450), shift: false);
+    }
+}

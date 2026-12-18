@@ -1,4 +1,5 @@
 using System.Drawing;
+using Darkshot.Annotations;
 using Darkshot.Capture;
 using Darkshot.Native;
 using Darkshot.Output;
@@ -16,32 +17,52 @@ internal sealed unsafe class OverlayWindow : IDisposable
 {
     public delegate void FinishedHandler(OverlayAction action, Rectangle? selection);
 
-    private const ushort VkReturn = 0x0D;
     private const ushort VkShift = 0x10;
     private const ushort VkControl = 0x11;
-    private const ushort VkC = 0x43;
-    private const ushort VkS = 0x53;
-    private const ushort VkEscape = 0x1B;
-    private const ushort VkLeft = 0x25;
-    private const ushort VkUp = 0x26;
-    private const ushort VkRight = 0x27;
-    private const ushort VkDown = 0x28;
     private const uint HitClient = 1;
+    private const nuint WidthReadoutTimer = 1;
+    private const uint WidthReadoutMs = 1000;
+    private const int WheelDelta = 120;
+
+    private static readonly Dictionary<ushort, OverlayKey> Keys = new()
+    {
+        [0x08] = OverlayKey.Backspace,
+        [0x0D] = OverlayKey.Enter,
+        [0x1B] = OverlayKey.Escape,
+        [0x25] = OverlayKey.Left,
+        [0x26] = OverlayKey.Up,
+        [0x27] = OverlayKey.Right,
+        [0x28] = OverlayKey.Down,
+        ['A'] = OverlayKey.A,
+        ['C'] = OverlayKey.C,
+        ['L'] = OverlayKey.L,
+        ['M'] = OverlayKey.M,
+        ['P'] = OverlayKey.P,
+        ['R'] = OverlayKey.R,
+        ['S'] = OverlayKey.S,
+        ['T'] = OverlayKey.T,
+        ['Y'] = OverlayKey.Y,
+        ['Z'] = OverlayKey.Z,
+    };
 
     private readonly CapturedScreen _capture;
     private readonly FinishedHandler _onFinished;
+    private readonly ColorPicker _colors;
     private readonly NativeWindow _window;
     private readonly OverlayMetrics _metrics;
     private readonly OverlayRenderer _renderer;
+    private readonly TextMaskRenderer _text = new();
     private readonly OverlayState _state;
+    private readonly OverlaySession _session;
     private OverlayFrame _frame;
     private bool _finished;
     private bool _disposed;
 
-    public OverlayWindow(CapturedScreen capture, FinishedHandler onFinished)
+    public OverlayWindow(CapturedScreen capture, FinishedHandler onFinished, AnnotationStyle? style = null, ColorPicker? colors = null)
     {
         _capture = capture;
         _onFinished = onFinished;
+        _colors = colors ?? new ColorPicker();
         PInvoke.BufferedPaintInit();
 
         var options = new WindowOptions(
@@ -55,6 +76,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
         _metrics = OverlayMetrics.ForDpi(dpi);
         _renderer = new OverlayRenderer(capture, _metrics, dpi);
         _state = new OverlayState(new Rectangle(Point.Empty, capture.ScreenBounds.Size), _metrics.HandleSize);
+        _session = new OverlaySession(_state, new AnnotationEditor(style ?? new AnnotationStyle(), _text.Render), _metrics, MonitorAt);
 
         System.Drawing.Point cursor;
         PInvoke.GetCursorPos(&cursor);
@@ -65,6 +87,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
     public HWND Handle => _window.Handle;
 
     internal OverlayState State => _state;
+
+    internal OverlaySession Session => _session;
 
     public void Show()
     {
@@ -80,7 +104,18 @@ internal sealed unsafe class OverlayWindow : IDisposable
         Show();
     }
 
-    public RasterImage Crop(Rectangle area) => RasterImage.Crop(_capture.OriginalPixels(), _capture.ScreenBounds.Width, area);
+    // The selected pixels with the annotations flattened onto them.
+    public RasterImage Crop(Rectangle area)
+    {
+        var image = RasterImage.Crop(_capture.OriginalPixels(), _capture.ScreenBounds.Width, area);
+        var canvas = new Canvas(image.Pixels, image.Width, image.Height, image.Width, area.Location, area);
+        foreach (var shape in _session.Editor.Shapes)
+        {
+            Rasterizer.Draw(canvas, shape);
+        }
+
+        return image;
+    }
 
     public void Dispose()
     {
@@ -92,11 +127,14 @@ internal sealed unsafe class OverlayWindow : IDisposable
         _disposed = true;
         _window.Dispose();
         _renderer.Dispose();
+        _text.Dispose();
         _capture.Dispose();
         PInvoke.BufferedPaintUnInit();
     }
 
     private static Point PointFrom(LPARAM lParam) => new((short)(lParam.Value & 0xFFFF), (short)((lParam.Value >> 16) & 0xFFFF));
+
+    private static bool Pressed(ushort key) => PInvoke.GetKeyState(key) < 0;
 
     private Point ToClient(Point screen) => new(screen.X - _capture.ScreenBounds.X, screen.Y - _capture.ScreenBounds.Y);
 
@@ -110,32 +148,39 @@ internal sealed unsafe class OverlayWindow : IDisposable
             case PInvoke.WM_ERASEBKGND:
                 return 1; // the paint covers every pixel; erasing first would flash
             case PInvoke.WM_SETCURSOR when (lParam.Value & 0xFFFF) == HitClient:
-                PInvoke.SetCursor(PInvoke.LoadCursor(HINSTANCE.Null, CursorFor(_state.HandleAt(_state.Cursor))));
+                PInvoke.SetCursor(PInvoke.LoadCursor(HINSTANCE.Null, CursorAt(_state.Cursor)));
                 return 1;
             case PInvoke.WM_LBUTTONDOWN:
                 PInvoke.SetCapture(_window.Handle);
-                _state.MouseDown(PointFrom(lParam));
-                Refresh();
+                Apply(_session.MouseDown(PointFrom(lParam)));
                 return 0;
             case PInvoke.WM_MOUSEMOVE:
-                _state.MouseMove(PointFrom(lParam));
-                Refresh();
+                Apply(_session.MouseMove(PointFrom(lParam), Pressed(VkShift)));
                 return 0;
             case PInvoke.WM_LBUTTONUP:
                 PInvoke.ReleaseCapture();
-                _state.MouseUp(PointFrom(lParam));
-                Refresh();
+                Apply(_session.MouseUp(PointFrom(lParam), Pressed(VkShift)));
                 return 0;
             case PInvoke.WM_LBUTTONDBLCLK:
-                Finish(_state.DoubleClick(PointFrom(lParam)));
+                Apply(_session.DoubleClick(PointFrom(lParam)));
                 return 0;
             case PInvoke.WM_RBUTTONUP:
-                Finish(_state.Cancel());
+                Apply(_session.RightClick());
+                return 0;
+            case PInvoke.WM_MOUSEWHEEL:
+                Apply(_session.Wheel((short)((wParam.Value >> 16) & 0xFFFF) / WheelDelta));
+                PInvoke.SetTimer(_window.Handle, WidthReadoutTimer, WidthReadoutMs, null);
+                return 0;
+            case PInvoke.WM_TIMER when wParam.Value == WidthReadoutTimer:
+                PInvoke.KillTimer(_window.Handle, WidthReadoutTimer);
+                _session.HideWidthReadout();
                 Refresh();
                 return 0;
-            case PInvoke.WM_KEYDOWN when KeyFrom(wParam) is { } key:
-                Finish(_state.KeyDown(key, PInvoke.GetKeyState(VkShift) < 0, PInvoke.GetKeyState(VkControl) < 0));
-                Refresh();
+            case PInvoke.WM_KEYDOWN when Keys.TryGetValue((ushort)wParam.Value, out var key):
+                Apply(_session.KeyDown(key, Pressed(VkShift), Pressed(VkControl)));
+                return 0;
+            case PInvoke.WM_CHAR:
+                Apply(_session.Char((char)wParam.Value));
                 return 0;
             case PInvoke.WM_DISPLAYCHANGE:
                 // The frozen frame no longer matches the monitor layout.
@@ -146,27 +191,44 @@ internal sealed unsafe class OverlayWindow : IDisposable
         }
     }
 
-    private static OverlayKey? KeyFrom(WPARAM wParam) => (ushort)wParam.Value switch
+    private void Apply(SessionResult result)
     {
-        VkEscape => OverlayKey.Escape,
-        VkReturn => OverlayKey.Enter,
-        VkLeft => OverlayKey.Left,
-        VkUp => OverlayKey.Up,
-        VkRight => OverlayKey.Right,
-        VkDown => OverlayKey.Down,
-        VkC => OverlayKey.C,
-        VkS => OverlayKey.S,
-        _ => null,
-    };
+        if (result.Dirty is { } dirty)
+        {
+            Invalidate(dirty);
+        }
 
-    private PCWSTR CursorFor(SelectionHandle hit)
+        if (result.PickColor)
+        {
+            PInvoke.ReleaseCapture(); // the modal dialog gets the button-up
+            if (_colors.Pick(_window.Handle, _session.Editor.Style.Color) is { } color)
+            {
+                Apply(_session.SetColor(color));
+            }
+        }
+
+        Finish(result.Action);
+        Refresh();
+    }
+
+    private PCWSTR CursorAt(Point point)
     {
+        if (_session.Toolbars?.Contains(point) == true)
+        {
+            return PInvoke.IDC_ARROW;
+        }
+
+        if (_session.IsDrawingArea(point) || _session.Editor.IsDrawing)
+        {
+            return _session.Editor.Tool == Tool.Text ? PInvoke.IDC_IBEAM : PInvoke.IDC_CROSS;
+        }
+
         if (_state.Mode == OverlayMode.Moving)
         {
             return PInvoke.IDC_SIZEALL;
         }
 
-        return hit switch
+        return _state.HandleAt(point) switch
         {
             SelectionHandle.Inside => PInvoke.IDC_SIZEALL,
             SelectionHandle.TopLeft or SelectionHandle.BottomRight => PInvoke.IDC_SIZENWSE,
@@ -194,14 +256,19 @@ internal sealed unsafe class OverlayWindow : IDisposable
         var next = BuildFrame();
         foreach (var area in OverlayFrame.DirtyRects(_frame, next))
         {
-            var rect = new RECT { left = area.Left, top = area.Top, right = area.Right, bottom = area.Bottom };
-            PInvoke.InvalidateRect(_window.Handle, &rect, false);
+            Invalidate(area);
         }
 
         _frame = next;
     }
 
-    private OverlayFrame BuildFrame() => OverlayFrame.Build(_state, _metrics, _renderer.MeasureLabel, MonitorAt);
+    private void Invalidate(Rectangle area)
+    {
+        var rect = new RECT { left = area.Left, top = area.Top, right = area.Right, bottom = area.Bottom };
+        PInvoke.InvalidateRect(_window.Handle, &rect, false);
+    }
+
+    private OverlayFrame BuildFrame() => OverlayFrame.Build(_session, _metrics, _renderer.MeasureLabel, MonitorAt);
 
     private Rectangle MonitorAt(Point client)
     {
@@ -219,16 +286,22 @@ internal sealed unsafe class OverlayWindow : IDisposable
         PAINTSTRUCT paint;
         var dc = PInvoke.BeginPaint(_window.Handle, &paint);
         var target = paint.rcPaint;
-        HDC buffer;
-        var bufferedPaint = PInvoke.BeginBufferedPaint(dc, &target, BP_BUFFERFORMAT.BPBF_COMPATIBLEBITMAP, null, &buffer);
         var clip = Rectangle.FromLTRB(target.left, target.top, target.right, target.bottom);
+        HDC buffer;
+        // Top-down DIB so the rasterizer can write the buffer's pixels directly.
+        var bufferedPaint = PInvoke.BeginBufferedPaint(dc, &target, BP_BUFFERFORMAT.BPBF_TOPDOWNDIB, null, &buffer);
         if (bufferedPaint == 0)
         {
-            _renderer.Paint(dc, clip, _state, _frame); // no buffer available: draw directly rather than not at all
+            _renderer.Paint(dc, [], 0, clip, _session, _frame); // no buffer available: draw directly rather than not at all
         }
         else
         {
-            _renderer.Paint(buffer, clip, _state, _frame);
+            RGBQUAD* bits;
+            int stride;
+            var pixels = PInvoke.GetBufferedPaintBits(bufferedPaint, &bits, &stride).Succeeded
+                ? new Span<uint>(bits, stride * clip.Height)
+                : [];
+            _renderer.Paint(buffer, pixels, stride, clip, _session, _frame);
             PInvoke.EndBufferedPaint(bufferedPaint, true);
         }
 
