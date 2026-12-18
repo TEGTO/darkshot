@@ -1,5 +1,6 @@
 using Darkshot.App;
 using Darkshot.Logging;
+using Darkshot.Settings;
 
 namespace Darkshot;
 
@@ -11,6 +12,7 @@ internal static class Program
         // Must come first: the installer blocks until a hook invocation exits.
         if (InstallerHooks.IsHook(args))
         {
+            InstallerHooks.Handle(args, new Autostart(), Environment.ProcessPath!, File.Exists(SettingsStore.DefaultPath));
             return 0;
         }
 
@@ -27,8 +29,8 @@ internal static class Program
 #endif
         log.Information("Darkshot started");
 
-        using var app = new AppController(log, Path.Combine(AppContext.BaseDirectory, "tray.ico"));
-        MessageLoop.Run();
+        using var app = new AppController(log, Path.Combine(AppContext.BaseDirectory, "tray.ico"), SettingsStore.DefaultPath, new Autostart());
+        MessageLoop.Run(() => app.Dialog);
 
         log.Information("Darkshot stopped");
         return 0;

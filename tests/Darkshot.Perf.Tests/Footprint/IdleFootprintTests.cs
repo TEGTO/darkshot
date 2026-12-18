@@ -33,6 +33,12 @@ public sealed class IdleFootprintTests
     private const nuint CaptureFullscreenHotkeyId = 2;
     private const nuint CaptureWindowHotkeyId = 3;
     private const nuint RepeatRegionHotkeyId = 4;
+    private const nuint OptionsCommandId = 5;
+    private const uint WmClose = 0x0010;
+    private const int TestHotkeyId = 0x7FFF;
+    private const uint ModControl = 0x2;
+    private const uint ModNoRepeat = 0x4000;
+    private const uint VkSnapshot = 0x2C;
     private static readonly TimeSpan MaxInstantCapture = TimeSpan.FromMilliseconds(150);
 
     private Process _app = null!;
@@ -276,6 +282,49 @@ public sealed class IdleFootprintTests
             Assert.That(_app.PrivateMemorySize64 - before, Is.LessThanOrEqualTo(MaxGrowthPerCopy), "a closed pin frees its bitmap");
         }
     }
+
+    // The Options command id goes through the same WM_HOTKEY path as the tray menu pick, without driving the menu.
+    // While Options is open the app holds no hotkeys, so this process can take Ctrl+PrintScreen; after closing it can't.
+    [Test]
+    [Order(8)]
+    public async Task Options_OpenThenClose_PausesHotkeysAndFreesWindow()
+    {
+        _app.Refresh();
+        var before = _app.PrivateMemorySize64;
+        PostMessageW(FindWindowW("Darkshot.Main", null), WmHotkey, OptionsCommandId, 0);
+        var shown = await WaitUntilAsync(() => IsWindowVisible(FindWindowW("Darkshot.Options", null)));
+        await Task.Delay(TimeSpan.FromMilliseconds(300));
+        _app.Refresh();
+        var withOptions = _app.PrivateMemorySize64;
+        var pausedHotkeyFree = RegisterHotKey(0, TestHotkeyId, ModControl | ModNoRepeat, VkSnapshot);
+        UnregisterHotKey(0, TestHotkeyId);
+
+        PostMessageW(FindWindowW("Darkshot.Options", null), WmClose, 0, 0);
+        var closed = await WaitUntilAsync(() => FindWindowW("Darkshot.Options", null) == 0);
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        var restoredHotkeyTaken = !RegisterHotKey(0, TestHotkeyId, ModControl | ModNoRepeat, VkSnapshot);
+        UnregisterHotKey(0, TestHotkeyId);
+        _app.Refresh();
+
+        await TestContext.Out.WriteLineAsync($"Private bytes before / with Options / after closing it: {before / 1024} / {withOptions / 1024} / {_app.PrivateMemorySize64 / 1024} KB");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(shown, Is.True, "Options window opens");
+            Assert.That(pausedHotkeyFree, Is.True, "hotkeys are paused while Options is open");
+            Assert.That(closed, Is.True, "WM_CLOSE closes and disposes Options");
+            Assert.That(restoredHotkeyTaken, Is.True, "hotkeys are back after Options closes");
+            Assert.That(withOptions - before, Is.LessThanOrEqualTo(MaxGrowthAfterCapture), "an open Options window is cheap");
+            Assert.That(_app.PrivateMemorySize64 - before, Is.LessThanOrEqualTo(MaxGrowthPerCopy), "a closed Options window frees its controls");
+        }
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint key);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool UnregisterHotKey(nint hwnd, int id);
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint hwnd);

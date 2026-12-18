@@ -42,7 +42,7 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 
 - FR-T1: Tray icon (dark, original logo) with the tooltip "Darkshot".
 - FR-T2: **Left-click** starts a region capture.
-- FR-T3: **Right-click** opens the menu: Capture region · Capture fullscreen · Capture window · Options · Exit (as in Lightshot). Shortcuts are shown right-aligned. Options stays greyed out until the dialog exists (M7).
+- FR-T3: **Right-click** opens the menu: Capture region · Capture fullscreen · Capture window · Options · Exit (as in Lightshot). Shortcuts are shown right-aligned.
 - FR-T4: When Explorer restarts (`TaskbarCreated`), the icon is added back.
 - FR-T5: Single instance per user session (named mutex). A second launch exits silently.
 
@@ -59,7 +59,7 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 | Repeat last region | Ctrl+PrintScreen |
 
 - FR-H3: If a hotkey is already taken, Options shows the conflict inline and the old binding stays. At startup, a failed registration shows one tray balloon.
-- FR-H4: If Windows 11's "Use the Print Screen key to open Snipping Tool" setting is explicitly on (`HKCU\Control Panel\Keyboard\PrintScreenKeyForSnippingEnabled = 1`), a startup balloon explains how to turn it off. Until settings exist (M7) it shows on every start; after that, only once.
+- FR-H4: If Windows 11's "Use the Print Screen key to open Snipping Tool" setting is explicitly on (`HKCU\Control Panel\Keyboard\PrintScreenKeyForSnippingEnabled = 1`), a startup balloon explains how to turn it off. It shows once; the settings file remembers that it was shown.
 
 ### 4.3 Capture modes
 
@@ -67,7 +67,7 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 - FR-C2 **Fullscreen**: captures the monitor under the cursor (setting "Fullscreen target": that monitor or all monitors, default the monitor). It goes straight to output (copy, plus auto-save if enabled), with no overlay and no dimmed copy. M5: 76–133 ms from hotkey to clipboard for 1920×1200, mostly PNG encoding.
 - FR-C3 **Active window**: captures the foreground window's DWM extended frame bounds (no invisible border, no shadow), clipped to the screen; a maximized window is clipped to its monitor's work area. The pixels come from the screen, so anything on top of the window is included. If the desktop or taskbar is in front, it falls back to FR-C2. Goes straight to output.
 - FR-C4 **Repeat last region**: opens the overlay with the last copied or saved selection already placed (screen coordinates, clipped if monitors changed); with no previous region it is a normal region capture.
-- FR-C5 **Include cursor**: an option (default off, toggled in Options from M7) that draws the cursor with its hotspot into the captured bitmap, for every mode.
+- FR-C5 **Include cursor**: an option (default off, toggled in Options) that draws the cursor with its hotspot into the captured bitmap, for every mode.
 - FR-C6: Multiple monitors, mixed DPI and negative virtual-screen coordinates must all be correct.
 
 ### 4.4 Selection (region overlay)
@@ -82,7 +82,7 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 ### 4.5 Annotations
 
 - FR-A1 tools: **Pen** (P), **Line** (L), **Arrow** (A), **Rectangle** (R), **Marker / highlighter** (M, freehand, 40% opacity, 4× the stroke width; overlapping parts of one stroke do not darken), **Text** (T). Pressing a tool key or button again goes back to moving the selection. With a tool active, dragging inside the selection draws; the handles still resize it. Annotations are clipped to the selection.
-- FR-A2: Color: the swatch button opens the native color dialog (`ChooseColor`) with 8 presets in its custom slots. The last color (default red `#FF3B30`) and width are remembered for the app’s lifetime (persisted from M7).
+- FR-A2: Color: the swatch button opens the native color dialog (`ChooseColor`) with 8 presets in its custom slots. The last color (default red `#FF3B30`) and width are remembered across restarts (settings file).
 - FR-A3: Stroke width: mouse wheel while a tool is active (1–20 px, default 3), shown as "Width N" in the size label for 1 s.
 - FR-A4: Shift constrains a line or arrow to 45° steps and a rectangle to a square.
 - FR-A5: Text tool: click to place inline text (typed straight onto the overlay with a caret, no EDIT control), Enter or clicking away commits, Esc or right-click cancels, Backspace deletes. While typing, letter keys type instead of switching tools. The font (Segoe UI semibold, grayscale anti-aliasing so no ClearType fringes are baked in) follows the stroke width.
@@ -123,7 +123,10 @@ One small native dialog, opened from the tray menu:
 | Start with Windows | on (HKCU `Run` key) |
 
 - FR-OP1: Changes apply on OK. Cancel discards them.
-- FR-OP2: Settings live in `%APPDATA%\darkshot\settings.json`. A corrupt or missing file falls back to the defaults, logs a warning and is overwritten on the next save.
+- FR-OP2: Settings live in `%APPDATA%\darkshot\settings.json` (readable JSON, comments allowed, unknown keys ignored, out-of-range values fall back). A corrupt file falls back to the defaults, logs a warning and is overwritten on the next save; a missing file is a normal first run. Writes go to a temporary file that is then swapped in.
+- FR-OP3: Hotkey fields: click and press the keys; Backspace or Delete leaves the action without a hotkey. A letter or digit needs Ctrl, Alt or Win (a bare key or Shift+key would be lost to every app). Duplicates and combinations another app holds are shown in red beside the field; nothing is applied until all are fixed (FR-H3). While Options is open, Darkshot's hotkeys are paused, so PrintScreen can be recorded.
+- FR-OP4: "Start with Windows" is the HKCU `Run` value itself, not a copy in the settings file. The first install turns it on; reinstalls and updates leave the user's choice; uninstall removes it. Dev builds (`dotnet run`) never touch it.
+- FR-OP5: The annotation colour and width, and the "Snipping Tool hint shown" flag, are stored in the same file but are not in the dialog.
 
 ## 5. UI / UX — very minimalist
 
@@ -206,7 +209,7 @@ Tooling matches the author's other .NET projects:
 | M4 ✅ | Annotation tools, color, width, undo/redo, both toolbars | FR-A*, §5 |
 | M5 ✅ | Fullscreen, active window, repeat region, include cursor | FR-C2 to C5 |
 | M6 ✅ | Pin to screen | FR-P* |
-| M7 | Options dialog, settings file, autostart, auto-save | §4.8 |
+| M7 ✅ | Options dialog, settings file, autostart, auto-save | §4.8 |
 | M8 | Perf budgets enforced (G4), packaging polish, first-run balloon | All goals green in `publish.sh` |
 
 ## 12. Open questions

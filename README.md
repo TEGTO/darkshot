@@ -47,6 +47,8 @@ dotnet test tests/Darkshot.Integration.Tests                # integration (close
 ./coverage.sh                                               # unit + integration coverage, fails below 80%
 ```
 
+Integration tests use the real desktop: they overwrite the clipboard, briefly show windows and the Save, colour and folder dialogs, and write a test-only `Darkshot.IntegrationTests` value under HKCU `Run` (removed afterwards). Leave the mouse and keyboard alone while they run.
+
 Performance:
 
 ```bash
@@ -72,13 +74,13 @@ Bump the version on every pack so installs are traceable (Setup also reinstalls 
 
 ## Install and update
 
-- **Install:** run `releases/Darkshot-win-Setup.exe`. It installs per user to `%LOCALAPPDATA%\Darkshot` (no admin), adds a Start menu shortcut and starts the app.
+- **Install:** run `releases/Darkshot-win-Setup.exe`. It installs per user to `%LOCALAPPDATA%\Darkshot` (no admin), adds a Start menu shortcut, turns on "Start with Windows" (first install only; change it in Options) and starts the app.
 - **Update:** run a newer `releases/Darkshot-win-Setup.exe`. It closes a running Darkshot itself, replaces the installed version in place and keeps the settings (`%APPDATA%\darkshot`). The app has no update check and no version UI by design.
 - Silent install or update (no splash, no auto-start): `Darkshot-win-Setup.exe --silent`.
 
 ## Uninstall
 
-Windows Settings → Apps → Installed apps → Darkshot → Uninstall. Settings and logs in `%APPDATA%\darkshot` and `%LOCALAPPDATA%\darkshot` are kept. Delete those folders for a clean removal.
+Windows Settings → Apps → Installed apps → Darkshot → Uninstall. This also removes the "Start with Windows" entry. Settings and logs in `%APPDATA%\darkshot` and `%LOCALAPPDATA%\darkshot` are kept. Delete those folders for a clean removal.
 
 ## Conventions
 

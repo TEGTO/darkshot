@@ -21,7 +21,11 @@ internal sealed class HotkeyRegistry(HWND owner) : IDisposable
         return true;
     }
 
-    public void Dispose()
+    // Returns the bindings another app already holds; the rest are registered.
+    public IReadOnlyList<AppCommand> RegisterAll(IReadOnlyDictionary<AppCommand, Hotkey> bindings) =>
+        bindings.Where(b => !Register(b.Key, b.Value)).Select(b => b.Key).ToList();
+
+    public void UnregisterAll()
     {
         foreach (var id in _registered)
         {
@@ -30,4 +34,6 @@ internal sealed class HotkeyRegistry(HWND owner) : IDisposable
 
         _registered.Clear();
     }
+
+    public void Dispose() => UnregisterAll();
 }

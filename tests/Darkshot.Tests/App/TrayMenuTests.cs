@@ -30,10 +30,10 @@ public sealed class TrayMenuTests
     }
 
     [Test]
-    public void Items_Options_IsDisabledUntilDialogExists()
+    public void Items_Options_IsEnabled()
     {
         var options = TrayMenu.Items(HotkeyDefaults.Bindings).Single(i => i.Command == AppCommand.Options);
 
-        Assert.That(options.Enabled, Is.False);
+        Assert.That(options.Enabled, Is.True);
     }
 }

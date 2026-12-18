@@ -1,0 +1,337 @@
+using System.Drawing;
+using Darkshot.App;
+using Darkshot.Capture;
+using Darkshot.Native;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Gdi;
+using Windows.Win32.UI.Controls;
+using Windows.Win32.UI.WindowsAndMessaging;
+
+namespace Darkshot.Settings;
+
+internal sealed record OptionsChoice(AppSettings Settings, bool Autostart);
+
+// The one Options window (PRD §4.8): standard controls, laid out in code, applied on OK, discarded on Cancel.
+internal sealed unsafe class OptionsWindow : IDisposable
+{
+    public delegate OptionsErrors ApplyHandler(OptionsChoice choice);
+
+    private const int IdOk = 1;
+    private const int IdCancel = 2;
+    private const int IdBrowse = 10;
+    private const int IdFormat = 11;
+    private const uint ErrorRed = 0x002020C8; // COLORREF #C82020
+
+    private static readonly (AppCommand Command, string Label)[] HotkeyRows =
+    [
+        (AppCommand.CaptureRegion, "Capture region"),
+        (AppCommand.CaptureFullscreen, "Capture fullscreen"),
+        (AppCommand.CaptureWindow, "Capture window"),
+        (AppCommand.RepeatRegion, "Repeat last region"),
+    ];
+
+    private static readonly string[] FormatNames = ["PNG", "JPEG", "BMP"];
+
+    private readonly ApplyHandler _apply;
+    private readonly Action _closed;
+    private readonly NativeWindow _window;
+    private readonly HINSTANCE _instance;
+    private readonly HFONT _font;
+    private readonly HFONT _bold;
+    private readonly HBRUSH _background;
+    private readonly AppSettings _initial;
+    private readonly Dictionary<AppCommand, HotkeyBox> _hotkeys = [];
+    private readonly Dictionary<AppCommand, HWND> _hotkeyErrors = [];
+    private readonly HWND _format;
+    private readonly HWND _quality;
+    private readonly HWND _folder;
+    private readonly HWND _pattern;
+    private readonly HWND _autoSave;
+    private readonly HWND _cursor;
+    private readonly HWND _allMonitors;
+    private readonly HWND _autostart;
+    private readonly HWND _formError;
+    private readonly uint _dpi;
+    private bool _closing;
+    private bool _disposed;
+
+    public OptionsWindow(AppSettings settings, bool autostart, ApplyHandler apply, Action closed)
+    {
+        _initial = settings;
+        _apply = apply;
+        _closed = closed;
+        _instance = new HINSTANCE(PInvoke.GetModuleHandle(default(PCWSTR)).Value);
+        _background = PInvoke.GetSysColorBrush(SYS_COLOR_INDEX.COLOR_WINDOW);
+
+        var style = WINDOW_STYLE.WS_CAPTION | WINDOW_STYLE.WS_SYSMENU;
+        var exStyle = WINDOW_EX_STYLE.WS_EX_CONTROLPARENT | WINDOW_EX_STYLE.WS_EX_DLGMODALFRAME;
+        _window = new NativeWindow("Darkshot.Options", new WindowOptions(0, exStyle, style, Background: (nint)SYS_COLOR_INDEX.COLOR_WINDOW + 1), HandleMessage);
+        PInvoke.SetWindowText(_window.Handle, "Darkshot options");
+
+        _dpi = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 14393) ? PInvoke.GetDpiForWindow(_window.Handle) : 96u;
+        _font = Font(400);
+        _bold = Font(600);
+
+        // Layout in 96-DPI units, scaled once.
+        const int margin = 16, row = 30, label = 150, field = 230, gap = 8, browse = 90, hotkeyField = 160;
+        var width = margin + label + gap + field + gap + browse + margin;
+        var x = margin + label + gap;
+        var y = margin;
+
+        Section("Hotkeys", y);
+        y += row;
+        foreach (var (command, text) in HotkeyRows)
+        {
+            Label(text, margin, y, label);
+            var value = settings.Hotkeys().TryGetValue(command, out var hotkey) ? hotkey : (Hotkey?)null;
+            _hotkeys[command] = new HotkeyBox(_window.Handle, Scale(new Rectangle(x, y, hotkeyField, 24)), _font, value);
+            _hotkeyErrors[command] = Child("STATIC", string.Empty, 0, new Rectangle(x + hotkeyField + gap, y, field + browse - hotkeyField, 24), extra: (WINDOW_STYLE)0x200);
+            y += row;
+        }
+
+        Hint("Click a box and press the keys. Backspace removes the hotkey.", x, y, field + gap + browse);
+        y += row + 6;
+
+        Section("Saving", y);
+        y += row;
+        Label("Format", margin, y, label);
+        _format = Child("COMBOBOX", string.Empty, (WINDOW_STYLE)0x0003 | WINDOW_STYLE.WS_TABSTOP | WINDOW_STYLE.WS_VSCROLL, new Rectangle(x, y, 90, 200), IdFormat);
+        foreach (var name in FormatNames)
+        {
+            fixed (char* text = name)
+            {
+                PInvoke.SendMessage(_format, PInvoke.CB_ADDSTRING, 0, (nint)text);
+            }
+        }
+
+        PInvoke.SendMessage(_format, PInvoke.CB_SETCURSEL, (nuint)settings.Format, 0);
+        Label("JPEG quality", x + 90 + (gap * 2), y, 90);
+        _quality = Edit(settings.JpegQuality.ToString(System.Globalization.CultureInfo.InvariantCulture), new Rectangle(x + 190 + (gap * 2), y, 48, 24), (WINDOW_STYLE)0x2000);
+        y += row;
+        Label("Save folder", margin, y, label);
+        _folder = Edit(settings.SaveFolder, new Rectangle(x, y, field, 24));
+        Child("BUTTON", "Browse…", WINDOW_STYLE.WS_TABSTOP, new Rectangle(x + field + gap, y - 1, browse, 26), IdBrowse);
+        y += row;
+        Label("File name", margin, y, label);
+        _pattern = Edit(settings.FileNamePattern, new Rectangle(x, y, field, 24));
+        y += row;
+        Hint("{yyyy} {MM} {dd} {HH} {mm} {ss}, {n} = counter", x, y, field + gap + browse);
+        y += row;
+        _autoSave = Check("Also save every copied screenshot to the save folder", settings.AutoSaveOnCopy, margin, y, width - (2 * margin));
+        y += row + 6;
+
+        Section("Capture", y);
+        y += row;
+        _cursor = Check("Include the mouse cursor", settings.IncludeCursor, margin, y, width - (2 * margin));
+        y += row;
+        _allMonitors = Check("Fullscreen capture takes all monitors", settings.FullscreenAllMonitors, margin, y, width - (2 * margin));
+        y += row;
+        _autostart = Check("Start with Windows", autostart, margin, y, width - (2 * margin));
+        y += row + 6;
+
+        _formError = Child("STATIC", string.Empty, 0, new Rectangle(margin, y, width - (2 * margin), 20));
+        y += 26;
+        Child("BUTTON", "OK", WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)0x0001, new Rectangle(width - margin - (2 * browse) - gap, y, browse, 28), IdOk);
+        Child("BUTTON", "Cancel", WINDOW_STYLE.WS_TABSTOP, new Rectangle(width - margin - browse, y, browse, 28), IdCancel);
+        y += 28 + margin;
+
+        UpdateQualityEnabled();
+        Place(Scale(new Size(width, y)), style, exStyle);
+    }
+
+    public HWND Handle => _window.Handle;
+
+    internal HotkeyBox HotkeyBoxFor(AppCommand command) => _hotkeys[command];
+
+    internal string HotkeyError(AppCommand command) => Text(_hotkeyErrors[command]);
+
+    internal string FormError => Text(_formError);
+
+    public void Show()
+    {
+        PInvoke.ShowWindow(_window.Handle, SHOW_WINDOW_CMD.SW_SHOW);
+        PInvoke.SetForegroundWindow(_window.Handle);
+    }
+
+    // What OK would submit right now; exposed so tests can drive the form without clicking.
+    internal OptionsChoice Read()
+    {
+        var hotkeys = _hotkeys.Where(h => h.Value.Value is not null).ToDictionary(h => h.Key, h => h.Value.Value!.Value);
+        var format = (int)PInvoke.SendMessage(_format, PInvoke.CB_GETCURSEL, 0, 0).Value;
+        _ = int.TryParse(Text(_quality), out var quality);
+        var settings = _initial.WithHotkeys(hotkeys) with
+        {
+            Format = format is >= 0 and < 3 ? (ImageFormat)format : _initial.Format,
+            JpegQuality = Math.Clamp(quality == 0 ? _initial.JpegQuality : quality, AppSettings.MinJpegQuality, AppSettings.MaxJpegQuality),
+            SaveFolder = Text(_folder).Trim(),
+            FileNamePattern = Text(_pattern),
+            AutoSaveOnCopy = IsChecked(_autoSave),
+            IncludeCursor = IsChecked(_cursor),
+            FullscreenAllMonitors = IsChecked(_allMonitors),
+        };
+        return new OptionsChoice(settings, IsChecked(_autostart));
+    }
+
+    internal void Ok()
+    {
+        var errors = _apply(Read());
+        foreach (var (command, error) in _hotkeyErrors)
+        {
+            PInvoke.SetWindowText(error, errors.Hotkeys.GetValueOrDefault(command) ?? string.Empty);
+        }
+
+        PInvoke.SetWindowText(_formError, errors.Form ?? string.Empty);
+        if (!errors.Any)
+        {
+            Close();
+        }
+    }
+
+    internal void Close()
+    {
+        if (_closing)
+        {
+            return;
+        }
+
+        _closing = true;
+        PInvoke.ShowWindow(_window.Handle, SHOW_WINDOW_CMD.SW_HIDE);
+        _closed();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        foreach (var box in _hotkeys.Values)
+        {
+            box.Dispose();
+        }
+
+        _window.Dispose();
+        PInvoke.DeleteObject(new HGDIOBJ(_font.Value));
+        PInvoke.DeleteObject(new HGDIOBJ(_bold.Value));
+    }
+
+    private static bool IsChecked(HWND check) => PInvoke.SendMessage(check, PInvoke.BM_GETCHECK, 0, 0).Value == (nint)DLG_BUTTON_CHECK_STATE.BST_CHECKED;
+
+    private static string Text(HWND control)
+    {
+        var length = PInvoke.GetWindowTextLength(control);
+        Span<char> buffer = new char[length + 1];
+        return new string(buffer[..PInvoke.GetWindowText(control, buffer)]);
+    }
+
+    private nint? HandleMessage(uint msg, WPARAM wParam, LPARAM lParam)
+    {
+        switch (msg)
+        {
+            case PInvoke.WM_COMMAND:
+                OnCommand((int)(wParam.Value & 0xFFFF), (int)((wParam.Value >> 16) & 0xFFFF));
+                return 0;
+            case PInvoke.WM_CTLCOLORSTATIC:
+                // Labels and checkboxes on the window background, error lines in red.
+                var dc = new HDC((nint)wParam.Value);
+                var control = new HWND(lParam.Value);
+                PInvoke.SetBkColor(dc, new COLORREF(PInvoke.GetSysColor(SYS_COLOR_INDEX.COLOR_WINDOW)));
+                if (control == _formError || _hotkeyErrors.ContainsValue(control))
+                {
+                    PInvoke.SetTextColor(dc, new COLORREF(ErrorRed));
+                }
+
+                return (nint)_background.Value;
+            case PInvoke.WM_CLOSE:
+                Close();
+                return 0;
+            default:
+                return null;
+        }
+    }
+
+    private void OnCommand(int id, int notification)
+    {
+        switch (id)
+        {
+            case IdOk:
+                Ok();
+                break;
+            case IdCancel:
+                Close();
+                break;
+            case IdBrowse when FolderPicker.Pick(_window.Handle, Text(_folder)) is { } folder:
+                PInvoke.SetWindowText(_folder, folder);
+                break;
+            case IdFormat when notification == PInvoke.CBN_SELCHANGE:
+                UpdateQualityEnabled();
+                break;
+        }
+    }
+
+    private void UpdateQualityEnabled() =>
+        PInvoke.EnableWindow(_quality, PInvoke.SendMessage(_format, PInvoke.CB_GETCURSEL, 0, 0).Value == (nint)ImageFormat.Jpeg);
+
+    private HFONT Font(int weight)
+    {
+        fixed (char* face = "Segoe UI")
+        {
+            return PInvoke.CreateFont(-(int)Math.Round(12 * _dpi / 96.0), 0, 0, 0, weight, 0, 0, 0, FONT_CHARSET.DEFAULT_CHARSET,
+                FONT_OUTPUT_PRECISION.OUT_DEFAULT_PRECIS, FONT_CLIP_PRECISION.CLIP_DEFAULT_PRECIS, FONT_QUALITY.CLEARTYPE_QUALITY, 0, face);
+        }
+    }
+
+    private int Scale(int value) => (int)Math.Round(value * _dpi / 96.0);
+
+    private Rectangle Scale(Rectangle r) => new(Scale(r.X), Scale(r.Y), Scale(r.Width), Scale(r.Height));
+
+    private Size Scale(Size s) => new(Scale(s.Width), Scale(s.Height));
+
+    private HWND Child(string className, string text, WINDOW_STYLE style, Rectangle bounds, int id = 0, WINDOW_STYLE extra = 0, WINDOW_EX_STYLE exStyle = 0, HFONT? font = null)
+    {
+        var r = Scale(bounds);
+        HWND handle;
+        fixed (char* cls = className)
+        fixed (char* caption = text)
+        {
+            handle = PInvoke.CreateWindowEx(exStyle, cls, caption, WINDOW_STYLE.WS_CHILD | WINDOW_STYLE.WS_VISIBLE | style | extra,
+                r.X, r.Y, r.Width, r.Height, _window.Handle, new HMENU(id), _instance, null);
+        }
+
+        PInvoke.SendMessage(handle, PInvoke.WM_SETFONT, (nuint)(font ?? _font).Value, 1);
+        return handle;
+    }
+
+    // SS_CENTERIMAGE (0x200) centres a one-line label vertically next to its 24 px field.
+    private void Label(string text, int x, int y, int width) => Child("STATIC", text, 0, new Rectangle(x, y, width, 24), extra: (WINDOW_STYLE)0x200);
+
+    private void Hint(string text, int x, int y, int width) => Child("STATIC", text, 0, new Rectangle(x, y - 4, width, 20));
+
+    private void Section(string text, int y) => Child("STATIC", text, 0, new Rectangle(16, y, 300, 24), extra: (WINDOW_STYLE)0x200, font: _bold);
+
+    // ES_AUTOHSCROLL (0x80) lets long paths scroll inside the box.
+    private HWND Edit(string text, Rectangle bounds, WINDOW_STYLE extra = 0) =>
+        Child("EDIT", text, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)0x0080 | extra, bounds, exStyle: WINDOW_EX_STYLE.WS_EX_CLIENTEDGE);
+
+    // BS_AUTOCHECKBOX = 3.
+    private HWND Check(string text, bool value, int x, int y, int width)
+    {
+        var check = Child("BUTTON", text, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)0x0003, new Rectangle(x, y, width, 24));
+        PInvoke.SendMessage(check, PInvoke.BM_SETCHECK, value ? (nuint)DLG_BUTTON_CHECK_STATE.BST_CHECKED : 0, 0);
+        return check;
+    }
+
+    // Centred on the monitor under the cursor; the outer size is the client size plus caption and borders.
+    private void Place(Size client, WINDOW_STYLE style, WINDOW_EX_STYLE exStyle)
+    {
+        var frame = new RECT { right = client.Width, bottom = client.Height };
+        PInvoke.AdjustWindowRectEx(&frame, style, false, exStyle);
+        var size = new Size(frame.right - frame.left, frame.bottom - frame.top);
+        var work = ScreenGrab.MonitorAt(ScreenGrab.CursorPosition(), workArea: true);
+        PInvoke.SetWindowPos(_window.Handle, HWND.Null, work.X + ((work.Width - size.Width) / 2), work.Y + ((work.Height - size.Height) / 2),
+            size.Width, size.Height, SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+    }
+}

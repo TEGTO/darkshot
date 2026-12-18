@@ -21,46 +21,71 @@ internal sealed unsafe class AppController : IDisposable
     private const uint OverlayFinishedMessage = PInvoke.WM_APP + 2;
     // Same reason for pins; lParam is the closed pin's window handle.
     private const uint PinClosedMessage = PInvoke.WM_APP + 3;
+    private const uint OptionsClosedMessage = PInvoke.WM_APP + 4;
 
     private readonly FileLog _log;
     private readonly NativeWindow _window;
     private readonly TrayIcon _tray;
     private readonly HotkeyRegistry _hotkeys;
     private readonly uint _taskbarCreatedMessage;
-    private readonly AppSettings _settings = new();
-    private readonly AnnotationStyle _style = new();
+    private readonly string _settingsPath;
+    private readonly Autostart _autostart;
+    private readonly AnnotationStyle _style;
     private readonly ColorPicker _colors = new();
     private readonly ImageOutput _output;
+    private AppSettings _settings;
     private OverlayWindow? _overlay;
+    private OptionsWindow? _options;
     private readonly List<PinWindow> _pins = [];
     private (OverlayAction Action, Rectangle? Selection) _finished;
     private Rectangle? _lastRegion; // screen coordinates of the last copied or saved selection
 
-    public AppController(FileLog log, string trayIconPath)
+    public AppController(FileLog log, string trayIconPath, string settingsPath, Autostart autostart)
     {
         _log = log;
+        _settingsPath = settingsPath;
+        _autostart = autostart;
         fixed (char* name = "TaskbarCreated")
         {
             _taskbarCreatedMessage = PInvoke.RegisterWindowMessage(name);
         }
 
+        var (settings, _, loadWarning) = SettingsStore.Load(settingsPath);
+        if (loadWarning is not null)
+        {
+            _log.Warning(loadWarning);
+        }
+
+        _settings = settings;
+        _style = new AnnotationStyle { Color = settings.AnnotationColor, Width = settings.AnnotationWidth };
         _window = new NativeWindow("Darkshot.Main", WindowOptions.Hidden, HandleMessage);
         _tray = new TrayIcon(_window.Handle, trayIconPath, TrayCallbackMessage);
         _hotkeys = new HotkeyRegistry(_window.Handle);
         _output = new ImageOutput(_window.Handle, () => _settings);
 
-        var failed = HotkeyDefaults.Bindings.Where(b => !_hotkeys.Register(b.Key, b.Value)).Select(b => b.Value).ToList();
-        var warning = StartupWarnings.Build(failed, SnippingToolSetting.PrintScreenOpensSnippingTool());
+        var bindings = _settings.Hotkeys();
+        var failed = _hotkeys.RegisterAll(bindings).Select(c => bindings[c]).ToList();
+        var showSnippingHint = !_settings.SnippingHintShown && SnippingToolSetting.PrintScreenOpensSnippingTool();
+        var warning = StartupWarnings.Build(failed, showSnippingHint);
         if (warning is not null)
         {
             _log.Warning(warning);
             _tray.ShowBalloon("Darkshot", warning);
         }
+
+        if (showSnippingHint)
+        {
+            Persist(_settings with { SnippingHintShown = true });
+        }
     }
+
+    // The open Options window, for the message loop's dialog keys.
+    public HWND Dialog => _options?.Handle ?? HWND.Null;
 
     public void Dispose()
     {
         _overlay?.Dispose();
+        _options?.Dispose();
         _pins.ForEach(pin => pin.Dispose());
         _hotkeys.Dispose();
         _tray.Dispose();
@@ -77,7 +102,7 @@ internal sealed unsafe class AppController : IDisposable
                     Execute(AppCommand.CaptureRegion);
                     return 0;
                 case PInvoke.WM_RBUTTONUP:
-                    if (_tray.ShowMenu(TrayMenu.Items(HotkeyDefaults.Bindings)) is { } command)
+                    if (_tray.ShowMenu(TrayMenu.Items(_settings.Hotkeys())) is { } command)
                     {
                         Execute(command);
                     }
@@ -97,6 +122,12 @@ internal sealed unsafe class AppController : IDisposable
         if (msg == OverlayFinishedMessage)
         {
             CompleteOverlay();
+            return 0;
+        }
+
+        if (msg == OptionsClosedMessage)
+        {
+            CloseOptions();
             return 0;
         }
 
@@ -134,6 +165,9 @@ internal sealed unsafe class AppController : IDisposable
             case AppCommand.CaptureWindow:
                 // Desktop or taskbar in front: fall back to the monitor, like a fullscreen capture.
                 InstantCapture(command, CaptureTargets.Window(ScreenGrab.Foreground(), CapturedScreen.VirtualScreen()) ?? FullscreenBounds());
+                break;
+            case AppCommand.Options:
+                ShowOptions();
                 break;
             default:
                 _log.Information($"{command} requested (not implemented yet)");
@@ -284,6 +318,94 @@ internal sealed unsafe class AppController : IDisposable
     {
         _overlay?.Dispose();
         _overlay = null;
+        RememberStyle();
         WorkingSet.Trim();
+    }
+
+    // The colour and width picked in the overlay carry over to the next start.
+    private void RememberStyle()
+    {
+        if (_style.Color != _settings.AnnotationColor || _style.Width != _settings.AnnotationWidth)
+        {
+            Persist(_settings with { AnnotationColor = _style.Color, AnnotationWidth = _style.Width });
+        }
+    }
+
+    // Registered hotkeys reach us before any window sees the keys, so while Options is open none are registered:
+    // that is what lets a hotkey box record PrintScreen. They come back when it closes.
+    private void ShowOptions()
+    {
+        if (_options is null)
+        {
+            _hotkeys.UnregisterAll();
+            _options = new OptionsWindow(_settings, _autostart.IsEnabled(), ApplyOptions, () => PInvoke.PostMessage(_window.Handle, OptionsClosedMessage, default, default));
+        }
+
+        _options.Show();
+    }
+
+    private OptionsErrors ApplyOptions(OptionsChoice choice)
+    {
+        var settings = choice.Settings with
+        {
+            AnnotationColor = _style.Color,
+            AnnotationWidth = _style.Width,
+            SnippingHintShown = _settings.SnippingHintShown,
+        };
+        var bindings = settings.Hotkeys();
+        var errors = OptionsRules.Validate(bindings, settings.SaveFolder, settings.FileNamePattern);
+        if (errors.Any)
+        {
+            return errors;
+        }
+
+        // FR-H3: a binding another app holds is refused here, and the old set stays until it is fixed.
+        var taken = _hotkeys.RegisterAll(bindings);
+        _hotkeys.UnregisterAll();
+        if (taken.Count > 0)
+        {
+            return errors with { Hotkeys = taken.ToDictionary(c => c, _ => "Used by another app") };
+        }
+
+        if (Persist(settings) is { } error)
+        {
+            return errors with { Form = error };
+        }
+
+        try
+        {
+            _autostart.Set(choice.Autostart, Environment.ProcessPath!);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+        {
+            _log.Error($"Couldn't change autostart: {ex}");
+            return errors with { Form = $"Settings saved, but Start with Windows couldn't be changed: {ex.Message}" };
+        }
+
+        return errors;
+    }
+
+    private void CloseOptions()
+    {
+        _options?.Dispose();
+        _options = null;
+        _hotkeys.RegisterAll(_settings.Hotkeys());
+        WorkingSet.Trim();
+    }
+
+    // Returns the reason when the file can't be written; the in-memory settings still change, so the app keeps working.
+    private string? Persist(AppSettings settings)
+    {
+        _settings = settings;
+        try
+        {
+            SettingsStore.Save(_settingsPath, settings);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.Error($"Couldn't save settings to {_settingsPath}: {ex}");
+            return $"Couldn't save the settings file: {ex.Message}";
+        }
     }
 }

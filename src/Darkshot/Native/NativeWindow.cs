@@ -11,7 +11,9 @@ internal sealed record WindowOptions(
     WNDCLASS_STYLES ClassStyle = 0,
     WINDOW_EX_STYLE ExStyle = 0,
     WINDOW_STYLE Style = 0,
-    Rectangle Bounds = default)
+    Rectangle Bounds = default,
+    HWND Parent = default,
+    nint Background = 0) // class background brush, e.g. COLOR_WINDOW + 1
 {
     // Not message-only (HWND_MESSAGE): TrackPopupMenu needs a window that can take foreground.
     public static WindowOptions Hidden { get; } = new();
@@ -46,11 +48,13 @@ internal sealed unsafe class NativeWindow : IDisposable
                 lpfnWndProc = &WndProc,
                 hInstance = _instance,
                 lpszClassName = name,
+                hbrBackground = new Windows.Win32.Graphics.Gdi.HBRUSH(options.Background),
+                hCursor = PInvoke.LoadCursor(HINSTANCE.Null, PInvoke.IDC_ARROW),
             };
             PInvoke.RegisterClassEx(&windowClass);
             var b = options.Bounds;
             Handle = PInvoke.CreateWindowEx(options.ExStyle, name, name, options.Style, b.X, b.Y, b.Width, b.Height,
-                HWND.Null, HMENU.Null, _instance, null);
+                options.Parent, HMENU.Null, _instance, null);
         }
 
         _self = GCHandle.Alloc(this);
