@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Windows.Win32;
@@ -6,11 +7,21 @@ using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Darkshot.Native;
 
-// Invisible top-level window that receives tray, hotkey and menu messages.
-// Not message-only (HWND_MESSAGE): TrackPopupMenu needs a window that can take foreground.
-internal sealed unsafe class HiddenWindow : IDisposable
+internal sealed record WindowOptions(
+    WNDCLASS_STYLES ClassStyle = 0,
+    WINDOW_EX_STYLE ExStyle = 0,
+    WINDOW_STYLE Style = 0,
+    Rectangle Bounds = default)
 {
-    public delegate bool MessageHandler(uint msg, WPARAM wParam, LPARAM lParam);
+    // Not message-only (HWND_MESSAGE): TrackPopupMenu needs a window that can take foreground.
+    public static WindowOptions Hidden { get; } = new();
+}
+
+// Thin Win32 window: registers its own class and forwards every message to a handler.
+internal sealed unsafe class NativeWindow : IDisposable
+{
+    // Return null to fall through to DefWindowProc.
+    public delegate nint? MessageHandler(uint msg, WPARAM wParam, LPARAM lParam);
 
     private readonly string _className;
     private readonly HINSTANCE _instance;
@@ -19,7 +30,7 @@ internal sealed unsafe class HiddenWindow : IDisposable
     private readonly GCHandle _self;
     private bool _disposed;
 
-    public HiddenWindow(string className, MessageHandler handler)
+    public NativeWindow(string className, WindowOptions options, MessageHandler handler)
     {
         _className = className;
         _handler = handler;
@@ -30,12 +41,15 @@ internal sealed unsafe class HiddenWindow : IDisposable
             var windowClass = new WNDCLASSEXW
             {
                 cbSize = (uint)sizeof(WNDCLASSEXW),
+                style = options.ClassStyle,
                 lpfnWndProc = &WndProc,
                 hInstance = _instance,
                 lpszClassName = name,
             };
             PInvoke.RegisterClassEx(&windowClass);
-            Handle = PInvoke.CreateWindowEx(0, name, name, 0, 0, 0, 0, 0, HWND.Null, HMENU.Null, _instance, null);
+            var b = options.Bounds;
+            Handle = PInvoke.CreateWindowEx(options.ExStyle, name, name, options.Style, b.X, b.Y, b.Width, b.Height,
+                HWND.Null, HMENU.Null, _instance, null);
         }
 
         _self = GCHandle.Alloc(this);
@@ -64,9 +78,9 @@ internal sealed unsafe class HiddenWindow : IDisposable
     private static LRESULT WndProc(HWND hwnd, uint msg, WPARAM wParam, LPARAM lParam)
     {
         var self = PInvoke.GetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWLP_USERDATA);
-        if (self != 0 && GCHandle.FromIntPtr(self).Target is HiddenWindow window && window._handler(msg, wParam, lParam))
+        if (self != 0 && GCHandle.FromIntPtr(self).Target is NativeWindow window && window._handler(msg, wParam, lParam) is { } result)
         {
-            return default;
+            return new LRESULT(result);
         }
 
         return PInvoke.DefWindowProc(hwnd, msg, wParam, lParam);

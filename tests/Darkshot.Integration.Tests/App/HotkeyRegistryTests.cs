@@ -9,10 +9,10 @@ public sealed class HotkeyRegistryTests
 {
     private static readonly Hotkey Unusual = new(HotkeyModifiers.Control | HotkeyModifiers.Alt | HotkeyModifiers.Shift | HotkeyModifiers.Win, 0x85);
 
-    private HiddenWindow _window = null!;
+    private NativeWindow _window = null!;
 
     [SetUp]
-    public void SetUp() => _window = new HiddenWindow($"Darkshot.Tests.{Guid.NewGuid():N}", static (_, _, _) => false);
+    public void SetUp() => _window = new NativeWindow($"Darkshot.Tests.{Guid.NewGuid():N}", WindowOptions.Hidden, static (_, _, _) => null);
 
     [TearDown]
     public void TearDown() => _window.Dispose();

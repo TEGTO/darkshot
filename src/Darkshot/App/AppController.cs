@@ -1,5 +1,9 @@
+using System.Diagnostics;
+using System.Drawing;
+using Darkshot.Capture;
 using Darkshot.Logging;
 using Darkshot.Native;
+using Darkshot.Overlay;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 
@@ -9,12 +13,15 @@ namespace Darkshot.App;
 internal sealed unsafe class AppController : IDisposable
 {
     private const uint TrayCallbackMessage = PInvoke.WM_APP + 1;
+    // Posted by the overlay when it finishes, so it is disposed outside its own window procedure.
+    private const uint OverlayFinishedMessage = PInvoke.WM_APP + 2;
 
     private readonly FileLog _log;
-    private readonly HiddenWindow _window;
+    private readonly NativeWindow _window;
     private readonly TrayIcon _tray;
     private readonly HotkeyRegistry _hotkeys;
     private readonly uint _taskbarCreatedMessage;
+    private OverlayWindow? _overlay;
 
     public AppController(FileLog log, string trayIconPath)
     {
@@ -24,7 +31,7 @@ internal sealed unsafe class AppController : IDisposable
             _taskbarCreatedMessage = PInvoke.RegisterWindowMessage(name);
         }
 
-        _window = new HiddenWindow("Darkshot.Main", HandleMessage);
+        _window = new NativeWindow("Darkshot.Main", WindowOptions.Hidden, HandleMessage);
         _tray = new TrayIcon(_window.Handle, trayIconPath, TrayCallbackMessage);
         _hotkeys = new HotkeyRegistry(_window.Handle);
 
@@ -39,12 +46,13 @@ internal sealed unsafe class AppController : IDisposable
 
     public void Dispose()
     {
+        _overlay?.Dispose();
         _hotkeys.Dispose();
         _tray.Dispose();
         _window.Dispose();
     }
 
-    private bool HandleMessage(uint msg, WPARAM wParam, LPARAM lParam)
+    private nint? HandleMessage(uint msg, WPARAM wParam, LPARAM lParam)
     {
         if (msg == TrayCallbackMessage)
         {
@@ -52,42 +60,80 @@ internal sealed unsafe class AppController : IDisposable
             {
                 case PInvoke.WM_LBUTTONUP:
                     Execute(AppCommand.CaptureRegion);
-                    return true;
+                    return 0;
                 case PInvoke.WM_RBUTTONUP:
                     if (_tray.ShowMenu(TrayMenu.Items(HotkeyDefaults.Bindings)) is { } command)
                     {
                         Execute(command);
                     }
 
-                    return true;
+                    return 0;
                 default:
-                    return false;
+                    return null;
             }
         }
 
         if (msg == PInvoke.WM_HOTKEY)
         {
             Execute((AppCommand)(int)wParam.Value);
-            return true;
+            return 0;
+        }
+
+        if (msg == OverlayFinishedMessage)
+        {
+            CloseOverlay();
+            return 0;
         }
 
         if (msg == _taskbarCreatedMessage)
         {
             _tray.Add();
-            return true;
+            return 0;
         }
 
-        return false;
+        return null;
     }
 
     private void Execute(AppCommand command)
     {
-        if (command == AppCommand.Exit)
+        switch (command)
         {
-            PInvoke.PostQuitMessage(0);
+            case AppCommand.Exit:
+                PInvoke.PostQuitMessage(0);
+                break;
+            case AppCommand.CaptureRegion:
+                StartRegionCapture();
+                break;
+            default:
+                _log.Information($"{command} requested (not implemented yet)");
+                break;
+        }
+    }
+
+    private void StartRegionCapture()
+    {
+        if (_overlay is not null)
+        {
             return;
         }
 
-        _log.Information($"{command} requested (not implemented yet)");
+        var clock = Stopwatch.StartNew();
+        var capture = CapturedScreen.Capture(CapturedScreen.VirtualScreen());
+        _overlay = new OverlayWindow(capture, OnOverlayFinished);
+        _overlay.Show();
+        _log.Information($"Region overlay shown in {clock.ElapsedMilliseconds} ms ({capture.ScreenBounds.Width}x{capture.ScreenBounds.Height})");
+    }
+
+    private void OnOverlayFinished(OverlayAction action, Rectangle? selection)
+    {
+        _log.Information($"Overlay finished: {action} {selection}");
+        PInvoke.PostMessage(_window.Handle, OverlayFinishedMessage, default, default);
+    }
+
+    private void CloseOverlay()
+    {
+        _overlay?.Dispose();
+        _overlay = null;
+        WorkingSet.Trim();
     }
 }

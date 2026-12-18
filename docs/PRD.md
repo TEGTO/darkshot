@@ -17,8 +17,8 @@ Darkshot is a fast, fully **offline** screenshot tool for Windows. Press PrintSc
 |---|---|---|---|
 | G1 | Idle memory | ≤ 6 MB private bytes (M1: 3.5 MB) | `IdleFootprintTests`, Process Explorer |
 | G2 | Idle CPU | ~0% (≤ 50 ms CPU per 10 s; M1: 0 ms) | `IdleFootprintTests` |
-| G3 | Hotkey → overlay visible | < 100 ms (4K, 2 monitors) | Benchmark + manual stopwatch log |
-| G4 | Memory after capture closes | back to within +1 MB of idle | Footprint test (M8) |
+| G3 | Hotkey → overlay visible | < 100 ms (4K, 2 monitors; M2: 51–68 ms on 1× 1080p, 2×4K not yet measured) | `IdleFootprintTests` (real hotkey message to the AOT exe) + `CaptureBenchmarks` |
+| G4 | Memory after capture closes | back to within +1 MB of idle (M2: +0.5 MB) | `IdleFootprintTests` |
 | G5 | Binary size | `Darkshot.exe` ≤ 5 MB (M1: 1.3 MB) | `publish.sh` prints size |
 | G6 | Startup to tray icon | < 150 ms (M1: 45–65 ms warm) | `IdleFootprintTests` (second launch; the first is slowed by Defender scanning the new exe) |
 
@@ -29,7 +29,7 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 ## 3. Technical constraints
 
 - C# on .NET 10, compiled with **Native AOT** into a single native exe. No JIT and no runtime load at startup.
-- Raw Win32 and GDI through **CsWin32**, with marshaling disabled (blittable, AOT-safe). No WinForms, WPF, MAUI or System.Drawing in the app.
+- Raw Win32 and GDI through **CsWin32**, with marshaling disabled (blittable, AOT-safe). No WinForms, WPF, MAUI or GDI+ (`System.Drawing.Common`) in the app. The BCL value types `System.Drawing.Point/Size/Rectangle` are fine and used for geometry.
 - Images are encoded with **WIC** (built into Windows): PNG, JPEG and BMP.
 - Settings are stored as JSON through a source-generated `System.Text.Json` context (AOT-safe, no reflection).
 - Per-Monitor-V2 DPI awareness (`app.manifest`).
@@ -201,7 +201,7 @@ Tooling matches the author's other .NET projects:
 |---|---|---|
 | M0 ✅ | Repo skeleton, tooling, tray stub, packaging | Build has zero warnings, tests are green, and Setup.exe installs |
 | M1 ✅ | Tray menu, hotkeys, AOT idle baseline | G1, G2 and G6 measured and passing |
-| M2 | Capture, overlay, selection, handles, size label, magnifier | Region capture visible < 100 ms (G3) |
+| M2 ✅ | Capture, overlay, selection, handles, size label, magnifier | Region capture visible < 100 ms (G3) |
 | M3 | Copy, save, formats, filename pattern | FR-O1, O2, O5, O6 |
 | M4 | Annotation tools, color, width, undo/redo, both toolbars | FR-A*, §5 |
 | M5 | Fullscreen, active window, repeat region, include cursor | FR-C2 to C5 |

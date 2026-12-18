@@ -1,0 +1,88 @@
+using System.Drawing;
+using Darkshot.Overlay;
+
+namespace Darkshot.Tests.Overlay;
+
+public sealed class OverlayLayoutTests
+{
+    private static readonly Rectangle Monitor = new(0, 0, 1920, 1080);
+    private static readonly Size Loupe = new(120, 158);
+
+    [Test]
+    public void SizeLabel_RoomAbove_SitsAboveTopLeft()
+    {
+        var label = OverlayLayout.SizeLabel(new Rectangle(100, 100, 300, 200), new Size(60, 20), Monitor, gap: 6);
+
+        Assert.That(label, Is.EqualTo(new Rectangle(100, 74, 60, 20)));
+    }
+
+    [Test]
+    public void SizeLabel_NoRoomAbove_MovesInside()
+    {
+        var label = OverlayLayout.SizeLabel(new Rectangle(100, 5, 300, 200), new Size(60, 20), Monitor, gap: 6);
+
+        Assert.That(label.Location, Is.EqualTo(new Point(100, 11)));
+    }
+
+    [Test]
+    public void SizeLabel_AtRightEdge_StaysOnScreen()
+    {
+        var label = OverlayLayout.SizeLabel(new Rectangle(1900, 500, 20, 20), new Size(60, 20), Monitor, gap: 6);
+
+        Assert.That(label.Right, Is.EqualTo(Monitor.Right));
+    }
+
+    [Test]
+    public void Loupe_RoomAvailable_SitsBottomRightOfCursor()
+    {
+        var loupe = OverlayLayout.Loupe(new Point(500, 400), Monitor, Loupe, gap: 18);
+
+        Assert.That(loupe, Is.EqualTo(new Rectangle(518, 418, 120, 158)));
+    }
+
+    [Test]
+    public void Loupe_NearBottomRightCorner_FlipsBothWays()
+    {
+        var loupe = OverlayLayout.Loupe(new Point(1900, 1070), Monitor, Loupe, gap: 18);
+
+        Assert.That(loupe, Is.EqualTo(new Rectangle(1900 - 18 - 120, 1070 - 18 - 158, 120, 158)));
+    }
+
+    [Test]
+    public void Loupe_OnSecondMonitor_StaysInsideIt()
+    {
+        var second = new Rectangle(1920, 0, 1280, 1024);
+
+        var loupe = OverlayLayout.Loupe(new Point(1925, 1020), second, Loupe, gap: 18);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(second.Contains(loupe), Is.True, $"loupe {loupe} must stay on the cursor's monitor");
+            Assert.That(loupe.Left, Is.GreaterThan(1925), "flipping right would cross onto the first monitor");
+        }
+    }
+
+    [Test]
+    public void SelectionChrome_CoversHandles()
+    {
+        var metrics = OverlayMetrics.ForDpi(96);
+
+        var chrome = OverlayLayout.SelectionChrome(new Rectangle(100, 100, 50, 50), metrics);
+
+        Assert.That(chrome.Contains(new Rectangle(100 - (metrics.HandleSize / 2), 100 - (metrics.HandleSize / 2), 50 + metrics.HandleSize, 50 + metrics.HandleSize)), Is.True);
+    }
+
+    [Test]
+    public void Metrics_HighDpi_ScaleUiButNotZoom()
+    {
+        var normal = OverlayMetrics.ForDpi(96);
+        var scaled = OverlayMetrics.ForDpi(192);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(scaled.HandleSize, Is.EqualTo(normal.HandleSize * 2));
+            Assert.That(scaled.LoupeZoom, Is.EqualTo(normal.LoupeZoom), "zoom is per source pixel, not per DPI");
+            Assert.That(scaled.LoupeSize.Height, Is.EqualTo(scaled.LoupeSide + scaled.LoupeInfoHeight));
+        }
+    }
+}

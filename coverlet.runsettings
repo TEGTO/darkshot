@@ -10,7 +10,7 @@
                Exclude the generated interop by namespace instead. Win32 shell types are covered by integration/manual runs. -->
           <ExcludeByAttribute>ExcludeFromCodeCoverage</ExcludeByAttribute>
           <ExcludeByFile>**/obj/**/*.cs</ExcludeByFile>
-          <Exclude>[Darkshot]Windows.Win32.*,[Darkshot]Darkshot.Program,[Darkshot]Darkshot.App.AppController,[Darkshot]Darkshot.App.TrayIcon,[Darkshot]Darkshot.App.MessageLoop,[Darkshot]Darkshot.App.SnippingToolSetting</Exclude>
+          <Exclude>[Darkshot]Windows.Win32.*,[Darkshot]Darkshot.Program,[Darkshot]Darkshot.App.AppController,[Darkshot]Darkshot.App.TrayIcon,[Darkshot]Darkshot.App.MessageLoop,[Darkshot]Darkshot.App.SnippingToolSetting,[Darkshot]Darkshot.App.WorkingSet</Exclude>
         </Configuration>
       </DataCollector>
     </DataCollectors>

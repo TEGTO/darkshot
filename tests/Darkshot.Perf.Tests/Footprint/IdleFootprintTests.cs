@@ -15,6 +15,12 @@ public sealed class IdleFootprintTests
     // G6 is 150 ms for the app itself; Process.Start and polling add a little on top.
     private static readonly TimeSpan MaxStartup = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan MaxHotkeyToOverlay = TimeSpan.FromMilliseconds(100);
+    private const long MaxGrowthAfterCapture = 1024 * 1024;
+    private const uint WmHotkey = 0x0312;
+    private const uint WmKeyDown = 0x0100;
+    private const nuint VkEscape = 0x1B;
+    private const nuint CaptureRegionHotkeyId = 1; // AppCommand.CaptureRegion
 
     private Process _app = null!;
     private TimeSpan _startup;
@@ -62,6 +68,7 @@ public sealed class IdleFootprintTests
     }
 
     [Test]
+    [Order(1)]
     public void Idle_PrivateBytes_StayWithinBudget()
     {
         _app.Refresh();
@@ -72,6 +79,7 @@ public sealed class IdleFootprintTests
     }
 
     [Test]
+    [Order(2)]
     public async Task Idle_Cpu_IsNearZero()
     {
         _app.Refresh();
@@ -85,14 +93,59 @@ public sealed class IdleFootprintTests
     }
 
     [Test]
+    [Order(3)]
     public void Startup_TrayWindowReady_WithinBudget()
     {
         TestContext.Out.WriteLine($"Startup: {_startup.TotalMilliseconds:F0} ms");
         Assert.That(_startup, Is.LessThanOrEqualTo(MaxStartup), $"tray window took {_startup.TotalMilliseconds:F0} ms to appear");
     }
 
+    // Runs last: a capture allocates frame buffers, so it must not skew the idle measurements above.
+    // Shows the real overlay over the real screen for a moment; nothing is saved.
+    [Test]
+    [Order(4)]
+    public async Task Capture_HotkeyToOverlayAndBack_WithinBudget()
+    {
+        _app.Refresh();
+        var idleBytes = _app.PrivateMemorySize64;
+        var main = FindWindowW("Darkshot.Main", null);
+
+        var clock = Stopwatch.StartNew();
+        PostMessageW(main, WmHotkey, CaptureRegionHotkeyId, 0);
+        nint overlay;
+        while (((overlay = FindWindowW("Darkshot.Overlay", null)) == 0 || !IsWindowVisible(overlay)) && clock.Elapsed < StartupTimeout)
+        {
+            await Task.Yield();
+        }
+
+        var shown = clock.Elapsed;
+        await Task.Delay(TimeSpan.FromMilliseconds(300));
+        PostMessageW(overlay, WmKeyDown, VkEscape, 0);
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        _app.Refresh();
+        var afterBytes = _app.PrivateMemorySize64;
+
+        await TestContext.Out.WriteLineAsync($"Hotkey to overlay: {shown.TotalMilliseconds:F0} ms");
+        await TestContext.Out.WriteLineAsync($"Private bytes idle / after capture: {idleBytes / 1024} KB / {afterBytes / 1024} KB");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(overlay != 0, Is.True, "overlay window never appeared");
+            Assert.That(shown, Is.LessThanOrEqualTo(MaxHotkeyToOverlay), "G3: hotkey to visible overlay");
+            Assert.That(FindWindowW("Darkshot.Overlay", null) == 0, Is.True, "Esc without a selection must close the overlay");
+            Assert.That(afterBytes - idleBytes, Is.LessThanOrEqualTo(MaxGrowthAfterCapture), "G4: memory must return to idle after the overlay closes");
+        }
+    }
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern nint FindWindowW(string className, string? windowName);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessageW(nint hwnd, uint msg, nuint wParam, nint lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(nint hwnd);
 
     private static string PublishedExe()
     {
