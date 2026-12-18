@@ -236,6 +236,50 @@ public sealed class IdleFootprintTests
         }
     }
 
+    [Test]
+    [Order(7)]
+    public async Task Pin_ToolbarButtonThenEsc_OpensAndFreesPin()
+    {
+        _app.Refresh();
+        var before = _app.PrivateMemorySize64;
+        var overlay = await OpenOverlayAsync();
+        PostMessageW(overlay, WmLButtonDown, MkLButton, Coords(300, 300));
+        PostMessageW(overlay, WmLButtonUp, 0, Coords(600, 500));
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
+
+        // Same placement rule as Toolbars.Place: the actions bar sits right-aligned below the selection.
+        var scale = GetDpiForWindow(overlay) / 96.0;
+        int button = (int)Math.Round(28 * scale), gap = (int)Math.Round(6 * scale);
+        var pinButton = Coords(600 - (5 * button) + (button * 3 / 2), 500 + gap + (button / 2));
+        PostMessageW(overlay, WmLButtonDown, MkLButton, pinButton);
+        PostMessageW(overlay, WmLButtonUp, 0, pinButton);
+
+        var pinShown = await WaitUntilAsync(() => IsWindowVisible(FindWindowW("Darkshot.Pin", null)));
+        // The pin appears just before the overlay frees its full-screen capture; measure once that is gone.
+        await WaitUntilAsync(() => FindWindowW("Darkshot.Overlay", null) == 0);
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        _app.Refresh();
+        var withPin = _app.PrivateMemorySize64;
+        PostMessageW(FindWindowW("Darkshot.Pin", null), WmKeyDown, VkEscape, 0);
+        var pinGone = await WaitUntilAsync(() => FindWindowW("Darkshot.Pin", null) == 0);
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        _app.Refresh();
+
+        await TestContext.Out.WriteLineAsync($"Private bytes before / with pin / after closing it: {before / 1024} / {withPin / 1024} / {_app.PrivateMemorySize64 / 1024} KB");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_app.HasExited, Is.False);
+            Assert.That(pinShown, Is.True, "Pin button opens a pin window");
+            Assert.That(FindWindowW("Darkshot.Overlay", null) == 0, Is.True, "pinning closes the overlay");
+            Assert.That(withPin - before, Is.LessThanOrEqualTo(MaxGrowthAfterCapture), "an open 300×200 pin costs about its pixels");
+            Assert.That(pinGone, Is.True, "Esc closes the pin");
+            Assert.That(_app.PrivateMemorySize64 - before, Is.LessThanOrEqualTo(MaxGrowthPerCopy), "a closed pin frees its bitmap");
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hwnd);
+
     // Time from the hotkey until the clipboard changes, or null if it never does.
     private static async Task<TimeSpan?> HotkeyToClipboardAsync(nint main, nuint hotkeyId)
     {

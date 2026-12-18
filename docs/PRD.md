@@ -95,16 +95,16 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 - FR-O1 **Copy** (Ctrl+C, Enter, double-click inside the selection, toolbar): copies the flattened image to the clipboard (bottom-up 32bpp CF_DIB, plus a registered "PNG" format that browsers and chat apps prefer) and closes the overlay. If another app holds the clipboard, Darkshot retries for ~250 ms, then shows an error balloon.
 - FR-O2 **Save** (Ctrl+S, toolbar): opens the native Save dialog (`GetSaveFileName`, which shows the same Explorer dialog as `IFileSaveDialog` with far less COM) in the last-used folder (first time: the save folder), with the filename from the pattern and the configured format preselected. The extension typed or the filter chosen decides the format. Cancel returns to the overlay with the selection kept. A failed write shows an error balloon and copies the image to the clipboard instead, so the shot is never lost.
 - FR-O3 **Auto-save** (option): every copy also writes the file to the save folder silently.
-- FR-O4 **Pin** (toolbar): turns the result into a pinned window (§4.7) and closes the overlay.
+- FR-O4 **Pin** (toolbar, no shortcut): turns the result into a pinned window (§4.7) and closes the overlay. Like copy and save, it becomes the "last region" for FR-C4.
 - FR-O5 Formats: PNG (default), JPEG with quality 1–100 (default 90), BMP. Encoded with the WIC codecs built into Windows (24bpp; screenshots carry no useful alpha), so the exe ships no image library.
 - FR-O6 Filename pattern tokens: `{yyyy} {MM} {dd} {HH} {mm} {ss} {n}`. `{n}` takes the lowest free number. Default `Darkshot_{yyyy}-{MM}-{dd}_{HH}-{mm}-{ss}`. Without `{n}`, a name collision appends `_1`, `_2`, and so on: nothing is ever overwritten. Characters invalid in file names are dropped; a pattern that ends up empty falls back to `Darkshot`.
 
 ### 4.7 Pin to screen
 
-- FR-P1: A borderless, always-on-top window that shows the image at 1:1 (DPI-correct).
-- FR-P2: Drag anywhere to move it.
-- FR-P3: Close with Esc (when focused), a double-click, or a small × that appears on hover. Nothing else.
-- FR-P4: Any number of pins at once. Each releases its bitmap on close.
+- FR-P1: A borderless, always-on-top tool window that shows the image (annotations included) at 1:1 physical pixels, exactly where it was captured, with a 1 px violet border so it is not mistaken for the real screen. Moving it to a monitor with another DPI keeps 1:1.
+- FR-P2: Drag anywhere to move it (the whole pin is a caption for Windows, except the × while visible).
+- FR-P3: Close with Esc (it takes focus when created), a double-click, or a small × that appears in the top-right corner on hover. No right-click/system menu. Nothing else.
+- FR-P4: Any number of pins at once. Each releases its bitmap on close (M6: a 300×200 pin costs ~0.25 MB, fully returned).
 
 ### 4.8 Options
 
@@ -129,7 +129,7 @@ One small native dialog, opened from the tray menu:
 
 - Nothing over the capture except: the dim, the selection border (1 px violet `#8B5CF6`), the handles, the size label, the loupe and **two compact icon-only toolbars**.
 - **Vertical toolbar** (right of the selection): Pen · Line · Arrow · Rectangle · Marker · Text · Color swatch.
-- **Horizontal toolbar** (below the selection): Undo · Copy · Save · Close (Pin joins in M6).
+- **Horizontal toolbar** (below the selection): Undo · Pin · Copy · Save · Close.
 - The toolbars flip to the other side or inside the selection when they would leave the monitor. They never cross monitor edges.
 - Dark theme: toolbar background `#1E1E24`, icons `#E6E6EB`, active tool in violet, 28 px buttons, 1 px separators, no labels.
 - Tooltips show the name and shortcut, e.g. "Arrow (A)".
@@ -205,7 +205,7 @@ Tooling matches the author's other .NET projects:
 | M3 ✅ | Copy, save, formats, filename pattern | FR-O1, O2, O5, O6 |
 | M4 ✅ | Annotation tools, color, width, undo/redo, both toolbars | FR-A*, §5 |
 | M5 ✅ | Fullscreen, active window, repeat region, include cursor | FR-C2 to C5 |
-| M6 | Pin to screen | FR-P* |
+| M6 ✅ | Pin to screen | FR-P* |
 | M7 | Options dialog, settings file, autostart, auto-save | §4.8 |
 | M8 | Perf budgets enforced (G4), packaging polish, first-run balloon | All goals green in `publish.sh` |
 

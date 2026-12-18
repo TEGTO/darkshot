@@ -84,6 +84,7 @@ public sealed class OverlaySessionTests
     [TestCase("Copy", "Copy")]
     [TestCase("Save", "Save")]
     [TestCase("Close", "Close")]
+    [TestCase("Pin", "Pin")]
     public void MouseDown_ActionButton_FinishesWithAction(string button, string action)
     {
         var area = _session.Toolbars!.Area(Enum.Parse<ToolbarButton>(button));

@@ -38,6 +38,7 @@ internal enum OverlayAction
     Close,
     Copy,
     Save,
+    Pin,
 }
 
 // Mouse/keyboard behaviour of the region overlay, free of Win32 so it can be unit tested.

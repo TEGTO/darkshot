@@ -6,6 +6,7 @@ using Darkshot.Logging;
 using Darkshot.Native;
 using Darkshot.Output;
 using Darkshot.Overlay;
+using Darkshot.Pin;
 using Darkshot.Settings;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -18,6 +19,8 @@ internal sealed unsafe class AppController : IDisposable
     private const uint TrayCallbackMessage = PInvoke.WM_APP + 1;
     // Posted by the overlay when it finishes, so it is disposed outside its own window procedure.
     private const uint OverlayFinishedMessage = PInvoke.WM_APP + 2;
+    // Same reason for pins; lParam is the closed pin's window handle.
+    private const uint PinClosedMessage = PInvoke.WM_APP + 3;
 
     private readonly FileLog _log;
     private readonly NativeWindow _window;
@@ -29,6 +32,7 @@ internal sealed unsafe class AppController : IDisposable
     private readonly ColorPicker _colors = new();
     private readonly ImageOutput _output;
     private OverlayWindow? _overlay;
+    private readonly List<PinWindow> _pins = [];
     private (OverlayAction Action, Rectangle? Selection) _finished;
     private Rectangle? _lastRegion; // screen coordinates of the last copied or saved selection
 
@@ -57,6 +61,7 @@ internal sealed unsafe class AppController : IDisposable
     public void Dispose()
     {
         _overlay?.Dispose();
+        _pins.ForEach(pin => pin.Dispose());
         _hotkeys.Dispose();
         _tray.Dispose();
         _window.Dispose();
@@ -92,6 +97,12 @@ internal sealed unsafe class AppController : IDisposable
         if (msg == OverlayFinishedMessage)
         {
             CompleteOverlay();
+            return 0;
+        }
+
+        if (msg == PinClosedMessage)
+        {
+            ClosePin(lParam.Value);
             return 0;
         }
 
@@ -180,7 +191,7 @@ internal sealed unsafe class AppController : IDisposable
         }
 
         var (action, selection) = _finished;
-        if (selection is { } area && action is OverlayAction.Copy or OverlayAction.Save)
+        if (selection is { } area && action is OverlayAction.Copy or OverlayAction.Save or OverlayAction.Pin)
         {
             var image = _overlay.Crop(area);
             _lastRegion = area with { X = area.X + _overlay.ScreenBounds.X, Y = area.Y + _overlay.ScreenBounds.Y };
@@ -193,6 +204,11 @@ internal sealed unsafe class AppController : IDisposable
             if (action == OverlayAction.Copy)
             {
                 Copy(image);
+            }
+
+            if (action == OverlayAction.Pin)
+            {
+                OpenPin(image, _lastRegion!.Value.Location);
             }
         }
 
@@ -241,6 +257,27 @@ internal sealed unsafe class AppController : IDisposable
     {
         _log.Error($"{what}: {ex}");
         _tray.ShowBalloon("Darkshot", $"{what}. {ex.Message}");
+    }
+
+    private void OpenPin(RasterImage image, Point imageOnScreen)
+    {
+        var pin = new PinWindow(image, imageOnScreen, closed => PInvoke.PostMessage(_window.Handle, PinClosedMessage, default, new LPARAM((nint)closed.Handle.Value)));
+        _pins.Add(pin);
+        pin.Show();
+        _log.Information($"Pinned {image.Width}x{image.Height} at {imageOnScreen} ({_pins.Count} open)");
+    }
+
+    private void ClosePin(nint handle)
+    {
+        var pin = _pins.Find(p => (nint)p.Handle.Value == handle);
+        if (pin is null)
+        {
+            return;
+        }
+
+        _pins.Remove(pin);
+        pin.Dispose();
+        WorkingSet.Trim();
     }
 
     private void CloseOverlay()

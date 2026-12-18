@@ -132,6 +132,7 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
         {
             ToolbarButton.Color => new SessionResult(PickColor: true),
             ToolbarButton.Undo => new SessionResult(Dirty: Editor.Undo()),
+            ToolbarButton.Pin => Finish(OverlayAction.Pin),
             ToolbarButton.Copy => Finish(OverlayAction.Copy),
             ToolbarButton.Save => Finish(OverlayAction.Save),
             _ => Finish(OverlayAction.Close),
@@ -140,7 +141,7 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
 
     // Text still being typed belongs in the output.
     private SessionResult Finish(OverlayAction action) =>
-        new(action, action is OverlayAction.Copy or OverlayAction.Save ? Editor.CommitText() : null);
+        new(action, action is OverlayAction.Copy or OverlayAction.Save or OverlayAction.Pin ? Editor.CommitText() : null);
 
     private static Tool? ToolFor(OverlayKey key) => key switch
     {

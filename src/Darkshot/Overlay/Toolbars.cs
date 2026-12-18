@@ -13,6 +13,7 @@ internal enum ToolbarButton
     Text,
     Color,
     Undo,
+    Pin,
     Copy,
     Save,
     Close,
@@ -25,7 +26,7 @@ internal sealed record Toolbars(Rectangle Vertical, Rectangle Horizontal, int Bu
         [ToolbarButton.Pen, ToolbarButton.Line, ToolbarButton.Arrow, ToolbarButton.Rectangle, ToolbarButton.Marker, ToolbarButton.Text, ToolbarButton.Color];
 
     public static readonly ToolbarButton[] HorizontalButtons =
-        [ToolbarButton.Undo, ToolbarButton.Copy, ToolbarButton.Save, ToolbarButton.Close];
+        [ToolbarButton.Undo, ToolbarButton.Pin, ToolbarButton.Copy, ToolbarButton.Save, ToolbarButton.Close];
 
     // Outside the selection when there is room on the monitor, else on the other side, else just inside it.
     public static Toolbars Place(Rectangle selection, Rectangle monitor, int button, int gap)
@@ -78,6 +79,7 @@ internal sealed record Toolbars(Rectangle Vertical, Rectangle Horizontal, int Bu
         ToolbarButton.Text => "Text (T)",
         ToolbarButton.Color => "Color",
         ToolbarButton.Undo => "Undo (Ctrl+Z)",
+        ToolbarButton.Pin => "Pin to screen",
         ToolbarButton.Copy => "Copy (Ctrl+C)",
         ToolbarButton.Save => "Save (Ctrl+S)",
         _ => "Close (Esc)",
@@ -170,6 +172,7 @@ internal static class ToolbarIcons
             ToolbarButton.Marker => [new Shape(Tool.Marker, color, width, [P(3, 12), P(13, 12)]), Stroke(P(5, 9), P(11, 3))],
             ToolbarButton.Text => [Stroke(P(3, 3), P(13, 3)), Stroke(P(8, 3), P(8, 13))],
             ToolbarButton.Undo => [Stroke(P(4, 6), P(10, 6), P(12.5f, 7), P(13.5f, 9.5f), P(12.5f, 12), P(10, 13), P(6, 13)), Stroke(P(7, 3), P(4, 6), P(7, 9))],
+            ToolbarButton.Pin => [Stroke(P(5.5f, 2.5f), P(10.5f, 2.5f)), Stroke(P(6.5f, 2.5f), P(6.5f, 7.5f), P(4, 9.5f), P(12, 9.5f), P(9.5f, 7.5f), P(9.5f, 2.5f)), Stroke(P(8, 9.5f), P(8, 14))],
             ToolbarButton.Copy => [Stroke(P(5.5f, 5.5f), P(13, 5.5f), P(13, 13), P(5.5f, 13), P(5.5f, 5.5f)), Stroke(P(3, 10.5f), P(3, 3), P(10.5f, 3))],
             ToolbarButton.Save => [Stroke(P(8, 2), P(8, 10)), Stroke(P(4.5f, 6.5f), P(8, 10), P(11.5f, 6.5f)), Stroke(P(3, 10), P(3, 13.5f), P(13, 13.5f), P(13, 10))],
             ToolbarButton.Close => [Stroke(P(4, 4), P(12, 12)), Stroke(P(12, 4), P(4, 12))],

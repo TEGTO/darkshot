@@ -17,7 +17,8 @@ internal sealed record WindowOptions(
     public static WindowOptions Hidden { get; } = new();
 }
 
-// Thin Win32 window: registers its own class and forwards every message to a handler.
+// Thin Win32 window: registers its own class and forwards every message to a handler. Several windows may share a
+// class name (pins): registering again, or unregistering while another one still exists, fails harmlessly.
 internal sealed unsafe class NativeWindow : IDisposable
 {
     // Return null to fall through to DefWindowProc.
