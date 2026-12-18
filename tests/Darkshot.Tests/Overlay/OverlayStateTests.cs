@@ -219,4 +219,32 @@ public sealed class OverlayStateTests
 
         Assert.That(state.Cursor, Is.EqualTo(new Point(0, 799)));
     }
+
+    [Test]
+    public void Select_Area_IsSelectedAndClipped()
+    {
+        var state = NewState();
+
+        state.Select(new Rectangle(900, 700, 300, 300));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(state.Selection, Is.EqualTo(Rectangle.FromLTRB(900, 700, 1000, 800)));
+            Assert.That(state.Mode, Is.EqualTo(OverlayMode.Selected));
+        }
+    }
+
+    [Test]
+    public void Select_OutsideBounds_KeepsIdle()
+    {
+        var state = NewState();
+
+        state.Select(new Rectangle(2000, 2000, 50, 50));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(state.Selection, Is.Null);
+            Assert.That(state.Mode, Is.EqualTo(OverlayMode.Idle));
+        }
+    }
 }

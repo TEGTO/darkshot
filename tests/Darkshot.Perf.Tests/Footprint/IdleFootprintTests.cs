@@ -29,7 +29,11 @@ public sealed class IdleFootprintTests
     private const nuint MkLButton = 0x0001;
     private const uint CfDib = 8;
     private const nint PerMonitorAwareV2 = -4;
-    private const nuint CaptureRegionHotkeyId = 1; // AppCommand.CaptureRegion
+    private const nuint CaptureRegionHotkeyId = 1; // AppCommand values
+    private const nuint CaptureFullscreenHotkeyId = 2;
+    private const nuint CaptureWindowHotkeyId = 3;
+    private const nuint RepeatRegionHotkeyId = 4;
+    private static readonly TimeSpan MaxInstantCapture = TimeSpan.FromMilliseconds(150);
 
     private Process _app = null!;
     private TimeSpan _startup;
@@ -196,6 +200,78 @@ public sealed class IdleFootprintTests
         _app.Refresh();
         return (elapsed, ClipboardDibSize());
     }
+
+    // Shift/Alt+PrintScreen go straight to the clipboard; Ctrl+PrintScreen reopens the last region (100×50 from Order 5).
+    [Test]
+    [Order(6)]
+    public async Task InstantAndRepeatCaptures_FillClipboardAndKeepMemory()
+    {
+        _app.Refresh();
+        var before = _app.PrivateMemorySize64;
+        var main = FindWindowW("Darkshot.Main", null);
+
+        var fullscreen = await HotkeyToClipboardAsync(main, CaptureFullscreenHotkeyId);
+        var fullscreenSize = ClipboardDibSize();
+        var window = await HotkeyToClipboardAsync(main, CaptureWindowHotkeyId);
+
+        PostMessageW(main, WmHotkey, RepeatRegionHotkeyId, 0);
+        var overlay = await WaitForOverlayAsync();
+        PostMessageW(overlay, WmKeyDown, VkReturn, 0);
+        await WaitUntilAsync(() => FindWindowW("Darkshot.Overlay", null) == 0);
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        var repeatSize = ClipboardDibSize();
+        _app.Refresh();
+
+        await TestContext.Out.WriteLineAsync($"Fullscreen hotkey to clipboard: {fullscreen?.TotalMilliseconds:F0} ms ({fullscreenSize.Width}x{fullscreenSize.Height})");
+        await TestContext.Out.WriteLineAsync($"Window hotkey to clipboard: {window?.TotalMilliseconds:F0} ms");
+        await TestContext.Out.WriteLineAsync($"Private bytes before / after: {before / 1024} / {_app.PrivateMemorySize64 / 1024} KB");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_app.HasExited, Is.False);
+            Assert.That(fullscreen, Is.Not.Null.And.LessThanOrEqualTo(MaxInstantCapture), "fullscreen capture");
+            Assert.That(fullscreenSize.Width, Is.GreaterThanOrEqualTo(640), "a whole monitor");
+            Assert.That(window, Is.Not.Null.And.LessThanOrEqualTo(MaxInstantCapture), "window capture");
+            Assert.That(repeatSize, Is.EqualTo((100, 50)), "repeat reopens the last region");
+            Assert.That(_app.PrivateMemorySize64 - before, Is.LessThanOrEqualTo(MaxGrowthPerCopy), "instant captures free their bitmap");
+        }
+    }
+
+    // Time from the hotkey until the clipboard changes, or null if it never does.
+    private static async Task<TimeSpan?> HotkeyToClipboardAsync(nint main, nuint hotkeyId)
+    {
+        var sequence = GetClipboardSequenceNumber();
+        var clock = Stopwatch.StartNew();
+        PostMessageW(main, WmHotkey, hotkeyId, 0);
+        var changed = await WaitUntilAsync(() => GetClipboardSequenceNumber() != sequence);
+        var elapsed = clock.Elapsed;
+        await Task.Delay(TimeSpan.FromMilliseconds(300)); // let clipboard viewers let go before the next read
+        return changed ? elapsed : null;
+    }
+
+    private static async Task<nint> WaitForOverlayAsync()
+    {
+        await WaitUntilAsync(() => IsWindowVisible(FindWindowW("Darkshot.Overlay", null)));
+        return FindWindowW("Darkshot.Overlay", null);
+    }
+
+    private static async Task<bool> WaitUntilAsync(Func<bool> condition)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (clock.Elapsed > StartupTimeout)
+            {
+                return false;
+            }
+
+            await Task.Yield();
+        }
+
+        return true;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
 
     private static async Task<nint> OpenOverlayAsync()
     {

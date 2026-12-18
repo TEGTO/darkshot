@@ -7,6 +7,7 @@ internal static class TrayMenu
     [
         new(AppCommand.CaptureRegion, WithShortcut("Capture region", AppCommand.CaptureRegion, bindings)),
         new(AppCommand.CaptureFullscreen, WithShortcut("Capture fullscreen", AppCommand.CaptureFullscreen, bindings)),
+        new(AppCommand.CaptureWindow, WithShortcut("Capture window", AppCommand.CaptureWindow, bindings)),
         TrayMenuItem.Separator,
         new(AppCommand.Options, "Options", Enabled: false),
         TrayMenuItem.Separator,

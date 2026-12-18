@@ -18,7 +18,7 @@ Darkshot is a fast, fully **offline** screenshot tool for Windows. Press PrintSc
 | G1 | Idle memory | ≤ 6 MB private bytes (M1: 3.5 MB) | `IdleFootprintTests`, Process Explorer |
 | G2 | Idle CPU | ~0% (≤ 50 ms CPU per 10 s; M1: 0 ms) | `IdleFootprintTests` |
 | G3 | Hotkey → overlay visible | < 100 ms (4K, 2 monitors; M2: 51–68 ms on 1× 1080p, 2×4K not yet measured) | `IdleFootprintTests` (real hotkey message to the AOT exe) + `CaptureBenchmarks` |
-| G4 | Memory after capture closes | back to within +1 MB of idle (M2: +0.5 MB) | `IdleFootprintTests` |
+| G4 | Memory after capture closes | back to within +1 MB of idle (M5: +0.6 MB after region, fullscreen, window and repeat captures) | `IdleFootprintTests`; every capture ends with an aggressive compacting GC plus a working-set trim, because its multi-MB buffers sit on the large-object heap a normal GC rarely visits |
 | G5 | Binary size | `Darkshot.exe` ≤ 5 MB (M1: 1.3 MB) | `publish.sh` prints size |
 | G6 | Startup to tray icon | < 150 ms (M1: 45–65 ms warm) | `IdleFootprintTests` (second launch; the first is slowed by Defender scanning the new exe) |
 
@@ -42,7 +42,7 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 
 - FR-T1: Tray icon (dark, original logo) with the tooltip "Darkshot".
 - FR-T2: **Left-click** starts a region capture.
-- FR-T3: **Right-click** opens the menu: Capture region · Capture fullscreen · Options · Exit (as in Lightshot). Shortcuts are shown right-aligned. Options stays greyed out until the dialog exists (M7).
+- FR-T3: **Right-click** opens the menu: Capture region · Capture fullscreen · Capture window · Options · Exit (as in Lightshot). Shortcuts are shown right-aligned. Options stays greyed out until the dialog exists (M7).
 - FR-T4: When Explorer restarts (`TaskbarCreated`), the icon is added back.
 - FR-T5: Single instance per user session (named mutex). A second launch exits silently.
 
@@ -64,10 +64,10 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 ### 4.3 Capture modes
 
 - FR-C1 **Region**: freeze all monitors in one `BitBlt` of the virtual screen and show the overlay (§5). The user drags to select.
-- FR-C2 **Fullscreen**: captures the monitor under the cursor. A setting chooses between that monitor and all monitors. It goes straight to output (copy, plus auto-save if enabled), with no overlay.
-- FR-C3 **Active window**: captures the foreground window's bounds (DWM extended frame bounds, without the shadow). Goes straight to output.
-- FR-C4 **Repeat last region**: opens the overlay with the previous selection already placed.
-- FR-C5 **Include cursor**: an option that draws the cursor into the captured bitmap.
+- FR-C2 **Fullscreen**: captures the monitor under the cursor (setting "Fullscreen target": that monitor or all monitors, default the monitor). It goes straight to output (copy, plus auto-save if enabled), with no overlay and no dimmed copy. M5: 76–133 ms from hotkey to clipboard for 1920×1200, mostly PNG encoding.
+- FR-C3 **Active window**: captures the foreground window's DWM extended frame bounds (no invisible border, no shadow), clipped to the screen; a maximized window is clipped to its monitor's work area. The pixels come from the screen, so anything on top of the window is included. If the desktop or taskbar is in front, it falls back to FR-C2. Goes straight to output.
+- FR-C4 **Repeat last region**: opens the overlay with the last copied or saved selection already placed (screen coordinates, clipped if monitors changed); with no previous region it is a normal region capture.
+- FR-C5 **Include cursor**: an option (default off, toggled in Options from M7) that draws the cursor with its hotspot into the captured bitmap, for every mode.
 - FR-C6: Multiple monitors, mixed DPI and negative virtual-screen coordinates must all be correct.
 
 ### 4.4 Selection (region overlay)
@@ -204,7 +204,7 @@ Tooling matches the author's other .NET projects:
 | M2 ✅ | Capture, overlay, selection, handles, size label, magnifier | Region capture visible < 100 ms (G3) |
 | M3 ✅ | Copy, save, formats, filename pattern | FR-O1, O2, O5, O6 |
 | M4 ✅ | Annotation tools, color, width, undo/redo, both toolbars | FR-A*, §5 |
-| M5 | Fullscreen, active window, repeat region, include cursor | FR-C2 to C5 |
+| M5 ✅ | Fullscreen, active window, repeat region, include cursor | FR-C2 to C5 |
 | M6 | Pin to screen | FR-P* |
 | M7 | Options dialog, settings file, autostart, auto-save | §4.8 |
 | M8 | Perf budgets enforced (G4), packaging polish, first-run balloon | All goals green in `publish.sh` |
@@ -212,5 +212,5 @@ Tooling matches the author's other .NET projects:
 ## 12. Open questions
 
 - Loupe zoom level and size: fixed 8× / 120 px, or configurable?
-- Do Fullscreen and Active window captures also open the editor, or stay instant (current: instant)?
+- Do Fullscreen and Active window captures also open the editor, or stay instant (current: instant, no feedback popup)?
 - A DXGI capture fallback for exclusive-fullscreen games: v2?

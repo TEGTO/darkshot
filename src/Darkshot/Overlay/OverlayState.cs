@@ -117,6 +117,17 @@ internal sealed class OverlayState(Rectangle bounds, int handleTolerance)
         Mode = OverlayMode.Selected;
     }
 
+    // Repeat-last-region: start with an existing selection, ready to annotate or copy.
+    public void Select(Rectangle selection)
+    {
+        var visible = Rectangle.Intersect(selection, Bounds);
+        if (visible.Width > 0 && visible.Height > 0)
+        {
+            Selection = visible;
+            Mode = OverlayMode.Selected;
+        }
+    }
+
     public OverlayAction DoubleClick(Point point) =>
         Selection is { } selection && selection.Contains(point) ? OverlayAction.Copy : OverlayAction.None;
 

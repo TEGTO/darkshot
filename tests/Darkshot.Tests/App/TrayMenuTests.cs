@@ -13,6 +13,7 @@ public sealed class TrayMenuTests
         {
             "Capture region\tPrintScreen",
             "Capture fullscreen\tShift+PrintScreen",
+            "Capture window\tAlt+PrintScreen",
             string.Empty,
             "Options",
             string.Empty,

@@ -35,21 +35,10 @@ internal sealed unsafe class CapturedScreen : IDisposable
         PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXVIRTUALSCREEN),
         PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CYVIRTUALSCREEN));
 
-    public static CapturedScreen Capture(Rectangle screenBounds)
+    public static CapturedScreen Capture(Rectangle screenBounds, bool includeCursor = false)
     {
         var captured = new CapturedScreen(screenBounds);
-        var screen = PInvoke.GetDC(HWND.Null);
-        try
-        {
-            // CAPTUREBLT includes layered windows (tooltips, menus, some app popups).
-            PInvoke.BitBlt(captured._original.Dc, 0, 0, screenBounds.Width, screenBounds.Height, screen,
-                screenBounds.X, screenBounds.Y, ROP_CODE.SRCCOPY | ROP_CODE.CAPTUREBLT);
-        }
-        finally
-        {
-            PInvoke.ReleaseDC(HWND.Null, screen);
-        }
-
+        ScreenGrab.CopyScreen(captured._original.Dc, screenBounds, includeCursor);
         captured.RefreshDimmed();
         return captured;
     }

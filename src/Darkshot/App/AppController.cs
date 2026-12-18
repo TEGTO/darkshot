@@ -30,6 +30,7 @@ internal sealed unsafe class AppController : IDisposable
     private readonly ImageOutput _output;
     private OverlayWindow? _overlay;
     private (OverlayAction Action, Rectangle? Selection) _finished;
+    private Rectangle? _lastRegion; // screen coordinates of the last copied or saved selection
 
     public AppController(FileLog log, string trayIconPath)
     {
@@ -111,7 +112,17 @@ internal sealed unsafe class AppController : IDisposable
                 PInvoke.PostQuitMessage(0);
                 break;
             case AppCommand.CaptureRegion:
-                StartRegionCapture();
+                StartRegionCapture(preset: null);
+                break;
+            case AppCommand.RepeatRegion:
+                StartRegionCapture(CaptureTargets.Repeat(_lastRegion, CapturedScreen.VirtualScreen()));
+                break;
+            case AppCommand.CaptureFullscreen:
+                InstantCapture(command, FullscreenBounds());
+                break;
+            case AppCommand.CaptureWindow:
+                // Desktop or taskbar in front: fall back to the monitor, like a fullscreen capture.
+                InstantCapture(command, CaptureTargets.Window(ScreenGrab.Foreground(), CapturedScreen.VirtualScreen()) ?? FullscreenBounds());
                 break;
             default:
                 _log.Information($"{command} requested (not implemented yet)");
@@ -119,7 +130,7 @@ internal sealed unsafe class AppController : IDisposable
         }
     }
 
-    private void StartRegionCapture()
+    private void StartRegionCapture(Rectangle? preset)
     {
         if (_overlay is not null)
         {
@@ -127,8 +138,13 @@ internal sealed unsafe class AppController : IDisposable
         }
 
         var clock = Stopwatch.StartNew();
-        var capture = CapturedScreen.Capture(CapturedScreen.VirtualScreen());
+        var capture = CapturedScreen.Capture(CapturedScreen.VirtualScreen(), _settings.IncludeCursor);
         _overlay = new OverlayWindow(capture, OnOverlayFinished, _style, _colors);
+        if (preset is { } region)
+        {
+            _overlay.Preselect(region);
+        }
+
         _overlay.Show();
         _log.Information($"Region overlay shown in {clock.ElapsedMilliseconds} ms ({capture.ScreenBounds.Width}x{capture.ScreenBounds.Height})");
     }
@@ -138,6 +154,23 @@ internal sealed unsafe class AppController : IDisposable
         _finished = (action, selection);
         PInvoke.PostMessage(_window.Handle, OverlayFinishedMessage, default, default);
     }
+
+    // Fullscreen and window captures skip the overlay: straight to the clipboard (and auto-save if enabled).
+    private void InstantCapture(AppCommand command, Rectangle bounds)
+    {
+        if (_overlay is not null)
+        {
+            return;
+        }
+
+        var clock = Stopwatch.StartNew();
+        Copy(ScreenGrab.Grab(bounds, _settings.IncludeCursor));
+        WorkingSet.Trim();
+        _log.Information($"{command} {bounds} done in {clock.ElapsedMilliseconds} ms");
+    }
+
+    private Rectangle FullscreenBounds() =>
+        CaptureTargets.Fullscreen(_settings.FullscreenAllMonitors, CapturedScreen.VirtualScreen(), ScreenGrab.MonitorAt(ScreenGrab.CursorPosition()));
 
     private void CompleteOverlay()
     {
@@ -150,6 +183,7 @@ internal sealed unsafe class AppController : IDisposable
         if (selection is { } area && action is OverlayAction.Copy or OverlayAction.Save)
         {
             var image = _overlay.Crop(area);
+            _lastRegion = area with { X = area.X + _overlay.ScreenBounds.X, Y = area.Y + _overlay.ScreenBounds.Y };
             if (action == OverlayAction.Save && !Save(image))
             {
                 _overlay.Resume(); // Save dialog cancelled: back to the selection, like Lightshot

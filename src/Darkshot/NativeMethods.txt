@@ -22,7 +22,9 @@ DestroyIcon
 DestroyMenu
 DestroyWindow
 DispatchMessage
+DrawIconEx
 DrawText
+DwmGetWindowAttribute
 EmptyClipboard
 EndBufferedPaint
 EndPaint
@@ -30,11 +32,16 @@ FillRect
 FrameRect
 GdiFlush
 GetBufferedPaintBits
+GetClassName
+GetClipboardSequenceNumber
 GetCurrentProcess
+GetCursorInfo
 GetCursorPos
 GetDC
 GetDpiForWindow
+GetForegroundWindow
 GetHGlobalFromStream
+GetIconInfo
 GetKeyState
 GetMessage
 GetModuleHandle
@@ -42,6 +49,7 @@ GetMonitorInfo
 GetSaveFileName
 GetSystemMetrics
 GetWindowLongPtr
+GetWindowRect
 GlobalAlloc
 GlobalFree
 GlobalLock
@@ -62,6 +70,7 @@ IDC_SIZENWSE
 IDC_SIZEWE
 InvalidateRect
 IPropertyBag2
+IsZoomed
 IWICBitmapEncoder
 IWICBitmapFrameEncode
 IWICImagingFactory
@@ -69,6 +78,7 @@ KillTimer
 LoadCursor
 LoadImage
 MonitorFromPoint
+MonitorFromWindow
 OpenClipboard
 PostMessage
 PostQuitMessage

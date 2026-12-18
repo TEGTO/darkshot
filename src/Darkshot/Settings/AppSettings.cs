@@ -20,6 +20,10 @@ internal sealed record AppSettings
     public string FileNamePattern { get; init; } = "Darkshot_{yyyy}-{MM}-{dd}_{HH}-{mm}-{ss}";
 
     public bool AutoSaveOnCopy { get; init; }
+
+    public bool IncludeCursor { get; init; }
+
+    public bool FullscreenAllMonitors { get; init; }
 }
 
 internal static class ImageFormats

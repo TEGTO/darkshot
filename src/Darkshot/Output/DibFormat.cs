@@ -9,11 +9,21 @@ internal static class DibFormat
 {
     public const int HeaderSize = 40;
 
+    public static int Size(RasterImage image) => HeaderSize + (image.Width * 4 * image.Height);
+
     public static byte[] Build(RasterImage image)
     {
+        var bytes = new byte[Size(image)];
+        Write(image, bytes);
+        return bytes;
+    }
+
+    // Writes straight into the target (the clipboard's own memory) so a large capture is not copied twice.
+    public static void Write(RasterImage image, Span<byte> target)
+    {
         var rowBytes = image.Width * 4;
-        var bytes = new byte[HeaderSize + (rowBytes * image.Height)];
-        var header = bytes.AsSpan(0, HeaderSize);
+        var header = target[..HeaderSize];
+        header.Clear();
         BinaryPrimitives.WriteInt32LittleEndian(header, HeaderSize);
         BinaryPrimitives.WriteInt32LittleEndian(header[4..], image.Width);
         BinaryPrimitives.WriteInt32LittleEndian(header[8..], image.Height);
@@ -24,9 +34,7 @@ internal static class DibFormat
         var source = MemoryMarshal.AsBytes(image.Pixels.AsSpan());
         for (var y = 0; y < image.Height; y++)
         {
-            source.Slice(y * rowBytes, rowBytes).CopyTo(bytes.AsSpan(HeaderSize + ((image.Height - 1 - y) * rowBytes)));
+            source.Slice(y * rowBytes, rowBytes).CopyTo(target[(HeaderSize + ((image.Height - 1 - y) * rowBytes))..]);
         }
-
-        return bytes;
     }
 }

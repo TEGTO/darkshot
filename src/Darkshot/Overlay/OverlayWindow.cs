@@ -86,6 +86,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
     public HWND Handle => _window.Handle;
 
+    public Rectangle ScreenBounds => _capture.ScreenBounds;
+
     internal OverlayState State => _state;
 
     internal OverlaySession Session => _session;
@@ -95,6 +97,13 @@ internal sealed unsafe class OverlayWindow : IDisposable
         PInvoke.ShowWindow(_window.Handle, SHOW_WINDOW_CMD.SW_SHOW);
         PInvoke.SetForegroundWindow(_window.Handle);
         PInvoke.UpdateWindow(_window.Handle);
+    }
+
+    // Screen coordinates, like the capture bounds.
+    public void Preselect(Rectangle screenArea)
+    {
+        _state.Select(new Rectangle(ToClient(screenArea.Location), screenArea.Size));
+        _frame = BuildFrame();
     }
 
     // Back to editing, e.g. after the Save dialog was cancelled.

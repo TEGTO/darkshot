@@ -10,6 +10,8 @@ internal static unsafe class ClipboardWriter
     private const int OpenAttempts = 10;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(25);
 
+    private delegate void SpanAction(Span<byte> target);
+
     // CF_DIB for every Windows app, plus "PNG" which browsers and chat apps prefer (lossless, smaller).
     public static void SetImage(HWND owner, RasterImage image, byte[] png)
     {
@@ -17,10 +19,10 @@ internal static unsafe class ClipboardWriter
         try
         {
             PInvoke.EmptyClipboard();
-            Put(CfDib, DibFormat.Build(image));
+            Put(CfDib, DibFormat.Size(image), target => DibFormat.Write(image, target));
             fixed (char* name = "PNG")
             {
-                Put(PInvoke.RegisterClipboardFormat(name), png);
+                Put(PInvoke.RegisterClipboardFormat(name), png.Length, target => png.CopyTo(target));
             }
         }
         finally
@@ -44,15 +46,15 @@ internal static unsafe class ClipboardWriter
         }
     }
 
-    private static void Put(uint format, byte[] data)
+    private static void Put(uint format, int length, SpanAction write)
     {
-        var memory = PInvoke.GlobalAlloc(GLOBAL_ALLOC_FLAGS.GMEM_MOVEABLE, (nuint)data.Length);
+        var memory = PInvoke.GlobalAlloc(GLOBAL_ALLOC_FLAGS.GMEM_MOVEABLE, (nuint)length);
         if (memory.IsNull)
         {
-            throw new IOException($"Not enough memory to put {data.Length} bytes on the clipboard.");
+            throw new IOException($"Not enough memory to put {length} bytes on the clipboard.");
         }
 
-        data.CopyTo(new Span<byte>(PInvoke.GlobalLock(memory), data.Length));
+        write(new Span<byte>(PInvoke.GlobalLock(memory), length));
         PInvoke.GlobalUnlock(memory);
 
         // On success the clipboard owns the memory; only free it if the hand-over failed.
