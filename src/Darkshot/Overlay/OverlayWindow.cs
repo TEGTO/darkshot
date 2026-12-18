@@ -58,7 +58,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
     private bool _finished;
     private bool _disposed;
 
-    public OverlayWindow(CapturedScreen capture, FinishedHandler onFinished, AnnotationStyle? style = null, ColorPicker? colors = null)
+    public OverlayWindow(CapturedScreen capture, FinishedHandler onFinished, AnnotationStyle? style = null, ColorPicker? colors = null, int loupeZoom = 8, int loupeSize = 120)
     {
         _capture = capture;
         _onFinished = onFinished;
@@ -73,7 +73,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
         _window = new NativeWindow("Darkshot.Overlay", options, HandleMessage);
 
         var dpi = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 14393) ? PInvoke.GetDpiForWindow(_window.Handle) : 96u;
-        _metrics = OverlayMetrics.ForDpi(dpi);
+        _metrics = OverlayMetrics.ForDpi(dpi, loupeZoom, loupeSize);
         _renderer = new OverlayRenderer(capture, _metrics, dpi);
         _state = new OverlayState(new Rectangle(Point.Empty, capture.ScreenBounds.Size), _metrics.HandleSize);
         _session = new OverlaySession(_state, new AnnotationEditor(style ?? new AnnotationStyle(), _text.Render), _metrics, MonitorAt);

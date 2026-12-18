@@ -76,7 +76,7 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 - FR-S1: The frozen screenshot is shown with a dark dim (about 50%). The selection area is shown undimmed.
 - FR-S2: Drag to create the selection, 8 handles to resize, drag inside to move, and arrow keys to nudge by 1 px (Shift+arrow: 10 px).
 - FR-S3: A size label (`W × H`) sits at the top-left corner of the selection.
-- FR-S4: A **magnifier loupe** near the cursor while selecting shows about 8× zoom with a pixel grid, cursor coordinates and the hex color under the cursor. It hides once the selection is done.
+- FR-S4: A **magnifier loupe** near the cursor while selecting shows a zoomed pixel grid (default 8×, 120 px; both set in Options: 4/6/8/12/16× and Small 100 / Medium 120 / Large 180 px; never narrower than 100 px so the text fits), cursor coordinates and the hex color under the cursor. It hides once the selection is done.
 - FR-S5: Right-click or Esc with no selection closes the overlay. Esc with a selection clears the selection first, and a second Esc closes.
 - FR-S6: Double-click inside the selection copies and closes (same as Enter).
 
@@ -120,6 +120,7 @@ One small native dialog, opened from the tray menu:
 | Filename pattern | see FR-O6 |
 | Auto-save on copy | off |
 | Include cursor | off |
+| Magnifier zoom / size | 8× / Medium (120 px) |
 | Fullscreen target | monitor under the cursor |
 | Start with Windows | on (HKCU `Run` key) |
 
@@ -215,6 +216,10 @@ Tooling matches the author's other .NET projects:
 
 ## 12. Open questions
 
-- Loupe zoom level and size: fixed 8× / 120 px, or configurable?
-- Do Fullscreen and Active window captures also open the editor, or stay instant (current: instant, no feedback popup)?
 - A DXGI capture fallback for exclusive-fullscreen games: v2?
+
+### Decided
+
+- Fullscreen and Active window captures stay instant: straight to the clipboard, no editor.
+- The magnifier zoom and size are configurable (FR-S4).
+- License: MIT.

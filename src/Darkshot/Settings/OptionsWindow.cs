@@ -32,6 +32,7 @@ internal sealed unsafe class OptionsWindow : IDisposable
     ];
 
     private static readonly string[] FormatNames = ["PNG", "JPEG", "BMP"];
+    private static readonly int[] LoupeSizeValues = [.. OptionsRules.LoupeSizes.Select(s => s.Size)];
 
     private readonly ApplyHandler _apply;
     private readonly Action _closed;
@@ -49,6 +50,8 @@ internal sealed unsafe class OptionsWindow : IDisposable
     private readonly HWND _pattern;
     private readonly HWND _autoSave;
     private readonly HWND _cursor;
+    private readonly HWND _loupeZoom;
+    private readonly HWND _loupeSize;
     private readonly HWND _allMonitors;
     private readonly HWND _autostart;
     private readonly HWND _formError;
@@ -96,16 +99,7 @@ internal sealed unsafe class OptionsWindow : IDisposable
         Section("Saving", y);
         y += row;
         Label("Format", margin, y, label);
-        _format = Child("COMBOBOX", string.Empty, (WINDOW_STYLE)0x0003 | WINDOW_STYLE.WS_TABSTOP | WINDOW_STYLE.WS_VSCROLL, new Rectangle(x, y, 90, 200), IdFormat);
-        foreach (var name in FormatNames)
-        {
-            fixed (char* text = name)
-            {
-                PInvoke.SendMessage(_format, PInvoke.CB_ADDSTRING, 0, (nint)text);
-            }
-        }
-
-        PInvoke.SendMessage(_format, PInvoke.CB_SETCURSEL, (nuint)settings.Format, 0);
+        _format = Combo(FormatNames, (int)settings.Format, new Rectangle(x, y, 90, 200), IdFormat);
         Label("JPEG quality", x + 90 + (gap * 2), y, 90);
         _quality = Edit(settings.JpegQuality.ToString(System.Globalization.CultureInfo.InvariantCulture), new Rectangle(x + 190 + (gap * 2), y, 48, 24), (WINDOW_STYLE)0x2000);
         y += row;
@@ -122,6 +116,10 @@ internal sealed unsafe class OptionsWindow : IDisposable
         y += row + 6;
 
         Section("Capture", y);
+        y += row;
+        Label("Magnifier", margin, y, label);
+        _loupeZoom = Combo(OptionsRules.LoupeZooms.Select(z => $"{z}×"), OptionsRules.NearestIndex(OptionsRules.LoupeZooms, settings.LoupeZoom), new Rectangle(x, y, 70, 200));
+        _loupeSize = Combo(OptionsRules.LoupeSizes.Select(s => s.Name), OptionsRules.NearestIndex(LoupeSizeValues, settings.LoupeSize), new Rectangle(x + 70 + gap, y, 100, 200));
         y += row;
         _cursor = Check("Include the mouse cursor", settings.IncludeCursor, margin, y, width - (2 * margin));
         y += row;
@@ -158,7 +156,7 @@ internal sealed unsafe class OptionsWindow : IDisposable
     internal OptionsChoice Read()
     {
         var hotkeys = _hotkeys.Where(h => h.Value.Value is not null).ToDictionary(h => h.Key, h => h.Value.Value!.Value);
-        var format = (int)PInvoke.SendMessage(_format, PInvoke.CB_GETCURSEL, 0, 0).Value;
+        var format = Selected(_format);
         _ = int.TryParse(Text(_quality), out var quality);
         var settings = _initial.WithHotkeys(hotkeys) with
         {
@@ -169,6 +167,8 @@ internal sealed unsafe class OptionsWindow : IDisposable
             AutoSaveOnCopy = IsChecked(_autoSave),
             IncludeCursor = IsChecked(_cursor),
             FullscreenAllMonitors = IsChecked(_allMonitors),
+            LoupeZoom = OptionsRules.Picked(OptionsRules.LoupeZooms, Selected(_loupeZoom), _initial.LoupeZoom),
+            LoupeSize = OptionsRules.Picked(LoupeSizeValues, Selected(_loupeSize), _initial.LoupeSize),
         };
         return new OptionsChoice(settings, IsChecked(_autostart));
     }
@@ -217,6 +217,8 @@ internal sealed unsafe class OptionsWindow : IDisposable
         PInvoke.DeleteObject(new HGDIOBJ(_font.Value));
         PInvoke.DeleteObject(new HGDIOBJ(_bold.Value));
     }
+
+    private static int Selected(HWND combo) => (int)PInvoke.SendMessage(combo, PInvoke.CB_GETCURSEL, 0, 0).Value;
 
     private static bool IsChecked(HWND check) => PInvoke.SendMessage(check, PInvoke.BM_GETCHECK, 0, 0).Value == (nint)DLG_BUTTON_CHECK_STATE.BST_CHECKED;
 
@@ -273,7 +275,7 @@ internal sealed unsafe class OptionsWindow : IDisposable
     }
 
     private void UpdateQualityEnabled() =>
-        PInvoke.EnableWindow(_quality, PInvoke.SendMessage(_format, PInvoke.CB_GETCURSEL, 0, 0).Value == (nint)ImageFormat.Jpeg);
+        PInvoke.EnableWindow(_quality, Selected(_format) == (int)ImageFormat.Jpeg);
 
     private HFONT Font(int weight)
     {
@@ -315,6 +317,22 @@ internal sealed unsafe class OptionsWindow : IDisposable
     // ES_AUTOHSCROLL (0x80) lets long paths scroll inside the box.
     private HWND Edit(string text, Rectangle bounds, WINDOW_STYLE extra = 0) =>
         Child("EDIT", text, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)0x0080 | extra, bounds, exStyle: WINDOW_EX_STYLE.WS_EX_CLIENTEDGE);
+
+    // CBS_DROPDOWNLIST = 3; the height is that of the open list.
+    private HWND Combo(IEnumerable<string> items, int selected, Rectangle bounds, int id = 0)
+    {
+        var combo = Child("COMBOBOX", string.Empty, (WINDOW_STYLE)0x0003 | WINDOW_STYLE.WS_TABSTOP | WINDOW_STYLE.WS_VSCROLL, bounds, id);
+        foreach (var item in items)
+        {
+            fixed (char* text = item)
+            {
+                PInvoke.SendMessage(combo, PInvoke.CB_ADDSTRING, 0, (nint)text);
+            }
+        }
+
+        PInvoke.SendMessage(combo, PInvoke.CB_SETCURSEL, (nuint)selected, 0);
+        return combo;
+    }
 
     // BS_AUTOCHECKBOX = 3.
     private HWND Check(string text, bool value, int x, int y, int width)

@@ -5,10 +5,16 @@ namespace Darkshot.Overlay;
 // Pixel sizes at 96 DPI; the renderer scales them once per overlay.
 internal sealed record OverlayMetrics(int HandleSize, int Gap, int LoupeZoom, int LoupeCells, int LoupeInfoHeight, int ButtonSize)
 {
-    public static OverlayMetrics ForDpi(uint dpi)
+    public const int MinLoupeSide = 100;
+
+    // The loupe is sized in physical pixels: zoom is screen pixels to loupe pixels, so DPI scaling would blur it.
+    // An odd cell count keeps the cursor's pixel in the middle; the floor keeps "-1920, 1080" readable below it.
+    public static OverlayMetrics ForDpi(uint dpi, int loupeZoom = 8, int loupeSize = 120)
     {
         int Scale(int value) => (int)Math.Round(value * dpi / 96.0);
-        return new OverlayMetrics(Scale(7), Scale(6), 8, 15, Scale(38), Scale(28));
+        var side = Math.Max(loupeSize, Scale(MinLoupeSide));
+        var cells = ((side + loupeZoom - 1) / loupeZoom) | 1;
+        return new OverlayMetrics(Scale(7), Scale(6), loupeZoom, cells, Scale(38), Scale(28));
     }
 
     public int LoupeSide => LoupeZoom * LoupeCells;

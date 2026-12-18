@@ -75,6 +75,26 @@ public sealed class OverlayRendererTests
     }
 
     [Test]
+    public void Paint_HighZoomSmallLoupe_CentresCursorCellWithReadableInfo()
+    {
+        _renderer.Dispose();
+        _metrics = OverlayMetrics.ForDpi(96, loupeZoom: 16, loupeSize: 100);
+        _renderer = new OverlayRenderer(_source, _metrics, 96);
+        var state = new OverlayState(Bounds, _metrics.HandleSize);
+        state.MouseMove(new Point(50, 50));
+
+        var loupe = Render(state).Loupe!.Value;
+        var centre = loupe.Left + (_metrics.LoupeCells / 2 * _metrics.LoupeZoom);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(loupe.Width, Is.GreaterThanOrEqualTo(OverlayMetrics.MinLoupeSide), "room for the coordinates");
+            Assert.That(Rgb(centre, loupe.Top + (_metrics.LoupeCells / 2 * _metrics.LoupeZoom)), Is.EqualTo(Accent), "cursor cell is framed in the middle");
+            Assert.That(Rgb(centre + 8, loupe.Top + 4), Is.EqualTo(0xC8A064u), "16x16 blocks of the original pixel");
+        }
+    }
+
+    [Test]
     public void Paint_Annotation_DrawnInsideSelectionClippedOutside()
     {
         var state = Selected_();

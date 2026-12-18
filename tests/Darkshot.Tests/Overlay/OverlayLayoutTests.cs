@@ -73,6 +73,12 @@ public sealed class OverlayLayoutTests
     }
 
     [Test]
+    public void Metrics_HighDpi_RaisesLoupeFloor()
+    {
+        Assert.That(OverlayMetrics.ForDpi(144, 16, 100).LoupeSide, Is.GreaterThanOrEqualTo(150));
+    }
+
+    [Test]
     public void Metrics_HighDpi_ScaleUiButNotZoom()
     {
         var normal = OverlayMetrics.ForDpi(96);
@@ -83,6 +89,24 @@ public sealed class OverlayLayoutTests
             Assert.That(scaled.HandleSize, Is.EqualTo(normal.HandleSize * 2));
             Assert.That(scaled.LoupeZoom, Is.EqualTo(normal.LoupeZoom), "zoom is per source pixel, not per DPI");
             Assert.That(scaled.LoupeSize.Height, Is.EqualTo(scaled.LoupeSide + scaled.LoupeInfoHeight));
+        }
+    }
+
+    [TestCase(8, 120, 15)]
+    [TestCase(6, 120, 21)]
+    [TestCase(16, 100, 7)]
+    [TestCase(4, 100, 25)]
+    [TestCase(16, 20, 7)] // below the floor: still 112 px wide
+    public void Metrics_LoupeSettings_GiveOddCellCount(int zoom, int size, int cells)
+    {
+        var metrics = OverlayMetrics.ForDpi(96, zoom, size);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(metrics.LoupeZoom, Is.EqualTo(zoom));
+            Assert.That(metrics.LoupeCells, Is.EqualTo(cells), "odd, so the cursor pixel is centred");
+            Assert.That(metrics.LoupeSide, Is.EqualTo(zoom * cells));
+            Assert.That(metrics.LoupeSide, Is.GreaterThanOrEqualTo(OverlayMetrics.MinLoupeSide), "room for the coordinates");
         }
     }
 }

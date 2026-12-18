@@ -20,6 +20,18 @@ internal static class OptionsRules
             ? new Hotkey(modifiers, virtualKey)
             : null;
 
+    public static IReadOnlyList<int> LoupeZooms { get; } = [4, 6, 8, 12, 16];
+
+    public static IReadOnlyList<(string Name, int Size)> LoupeSizes { get; } = [("Small", 100), ("Medium", 120), ("Large", 180)];
+
+    // A hand-edited value shows as its closest choice; ties go to the smaller one.
+    public static int NearestIndex(IReadOnlyList<int> choices, int value) =>
+        Enumerable.Range(0, choices.Count).MinBy(i => Math.Abs(choices[i] - value));
+
+    // Untouched, a dropdown keeps the stored value even if it is not one of the choices.
+    public static int Picked(IReadOnlyList<int> choices, int index, int stored) =>
+        index < 0 || index >= choices.Count || index == NearestIndex(choices, stored) ? stored : choices[index];
+
     public static OptionsErrors Validate(IReadOnlyDictionary<AppCommand, Hotkey> hotkeys, string saveFolder, string fileNamePattern)
     {
         var errors = new Dictionary<AppCommand, string>();

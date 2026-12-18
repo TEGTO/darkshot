@@ -91,3 +91,7 @@ Windows Settings → Apps → Installed apps → Darkshot → Uninstall. This al
 - Analyzers: SonarAnalyzer.CSharp everywhere, root `.editorconfig`, nullable warnings as errors, zero-warning build.
 - Tests: NUnit 4 + Moq. Classes are named `<Subject>Tests`, methods `Method_Condition_Result`, with `Assert.EnterMultipleScope()` for multiple asserts.
 - Comments explain *why*, never *what*.
+
+## License
+
+[MIT](LICENSE).

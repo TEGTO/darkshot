@@ -49,6 +49,8 @@ public sealed class AppSettingsTests
             FullscreenHotkey = null!,
             AnnotationColor = 0xFF123456,
             AnnotationWidth = 0,
+            LoupeZoom = 1,
+            LoupeSize = 5000,
         }.Normalized();
         var defaults = new AppSettings();
 
@@ -62,6 +64,8 @@ public sealed class AppSettingsTests
             Assert.That(settings.FullscreenHotkey, Is.EqualTo(defaults.FullscreenHotkey));
             Assert.That(settings.AnnotationColor, Is.EqualTo(0x123456u));
             Assert.That(settings.AnnotationWidth, Is.EqualTo(1));
+            Assert.That(settings.LoupeZoom, Is.EqualTo(AppSettings.MinLoupeZoom));
+            Assert.That(settings.LoupeSize, Is.EqualTo(AppSettings.MaxLoupeSize));
         }
     }
 

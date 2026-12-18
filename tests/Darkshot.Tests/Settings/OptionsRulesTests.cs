@@ -81,4 +81,23 @@ public sealed class OptionsRulesTests
     {
         Assert.That(OptionsRules.Validate(HotkeyDefaults.Bindings, Folder, " ").Form, Does.Contain("pattern"));
     }
+
+    [TestCase(8, 2)]
+    [TestCase(10, 2)]
+    [TestCase(11, 3)]
+    [TestCase(1, 0)]
+    [TestCase(99, 4)]
+    public void NearestIndex_Value_PicksClosestZoom(int value, int index)
+    {
+        Assert.That(OptionsRules.NearestIndex(OptionsRules.LoupeZooms, value), Is.EqualTo(index));
+    }
+
+    [TestCase(2, 10, 10)] // untouched: the hand-edited 10 shows as 8× and stays 10
+    [TestCase(3, 10, 12)]
+    [TestCase(-1, 10, 10)]
+    [TestCase(0, 8, 4)]
+    public void Picked_Selection_KeepsStoredUnlessChanged(int index, int stored, int expected)
+    {
+        Assert.That(OptionsRules.Picked(OptionsRules.LoupeZooms, index, stored), Is.EqualTo(expected));
+    }
 }

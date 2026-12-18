@@ -16,6 +16,10 @@ internal sealed record AppSettings
 {
     public const int MinJpegQuality = 1;
     public const int MaxJpegQuality = 100;
+    public const int MinLoupeZoom = 2;
+    public const int MaxLoupeZoom = 16;
+    public const int MinLoupeSize = Overlay.OverlayMetrics.MinLoupeSide;
+    public const int MaxLoupeSize = 300;
     public const string DefaultFileNamePattern = "Darkshot_{yyyy}-{MM}-{dd}_{HH}-{mm}-{ss}";
 
     public static string DefaultSaveFolder { get; } =
@@ -43,6 +47,11 @@ internal sealed record AppSettings
     public string WindowHotkey { get; init; } = Default(AppCommand.CaptureWindow);
 
     public string RepeatHotkey { get; init; } = Default(AppCommand.RepeatRegion);
+
+    // Magnifier: physical pixels per screen pixel, and the view's side in pixels.
+    public int LoupeZoom { get; init; } = 8;
+
+    public int LoupeSize { get; init; } = 120;
 
     public uint AnnotationColor { get; init; } = 0xFF3B30;
 
@@ -94,6 +103,8 @@ internal sealed record AppSettings
             FullscreenHotkey = ValidHotkey(FullscreenHotkey, defaults.FullscreenHotkey),
             WindowHotkey = ValidHotkey(WindowHotkey, defaults.WindowHotkey),
             RepeatHotkey = ValidHotkey(RepeatHotkey, defaults.RepeatHotkey),
+            LoupeZoom = Math.Clamp(LoupeZoom, MinLoupeZoom, MaxLoupeZoom),
+            LoupeSize = Math.Clamp(LoupeSize, MinLoupeSize, MaxLoupeSize),
             AnnotationColor = AnnotationColor & 0xFFFFFF,
             AnnotationWidth = Math.Clamp(AnnotationWidth, AnnotationStyle.MinWidth, AnnotationStyle.MaxWidth),
         };

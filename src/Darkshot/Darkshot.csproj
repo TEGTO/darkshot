@@ -8,6 +8,7 @@
     <AssemblyTitle>Darkshot</AssemblyTitle>
     <!-- Shown as the process description in Task Manager. -->
     <Description>Darkshot screenshot tool</Description>
+    <Copyright>Copyright (c) 2026 Eugene. MIT License.</Copyright>
     <ApplicationIcon>..\..\assets\icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

@@ -41,6 +41,16 @@ public sealed class OptionsWindowTests
     }
 
     [Test]
+    public void Read_HandEditedMagnifier_KeepsValues()
+    {
+        using var window = new OptionsWindow(new AppSettings { LoupeZoom = 10, LoupeSize = 150 }, false, Apply, () => _closed++);
+
+        var settings = window.Read().Settings;
+
+        Assert.That((settings.LoupeZoom, settings.LoupeSize), Is.EqualTo((10, 150)));
+    }
+
+    [Test]
     public void HotkeyBox_KeyPresses_RecordAndClear()
     {
         var box = _window.HotkeyBoxFor(AppCommand.CaptureRegion);

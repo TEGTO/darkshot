@@ -190,7 +190,7 @@ internal sealed unsafe class AppController : IDisposable
 
         var clock = Stopwatch.StartNew();
         var capture = CapturedScreen.Capture(CapturedScreen.VirtualScreen(), _settings.IncludeCursor);
-        _overlay = new OverlayWindow(capture, OnOverlayFinished, _style, _colors);
+        _overlay = new OverlayWindow(capture, OnOverlayFinished, _style, _colors, _settings.LoupeZoom, _settings.LoupeSize);
         if (preset is { } region)
         {
             _overlay.Preselect(region);

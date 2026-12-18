@@ -61,6 +61,8 @@ internal static class SettingsStore
             json.WriteString(nameof(AppSettings.FullscreenHotkey), settings.FullscreenHotkey);
             json.WriteString(nameof(AppSettings.WindowHotkey), settings.WindowHotkey);
             json.WriteString(nameof(AppSettings.RepeatHotkey), settings.RepeatHotkey);
+            json.WriteNumber(nameof(AppSettings.LoupeZoom), settings.LoupeZoom);
+            json.WriteNumber(nameof(AppSettings.LoupeSize), settings.LoupeSize);
             json.WriteNumber(nameof(AppSettings.AnnotationColor), settings.AnnotationColor);
             json.WriteNumber(nameof(AppSettings.AnnotationWidth), settings.AnnotationWidth);
             json.WriteBoolean(nameof(AppSettings.SnippingHintShown), settings.SnippingHintShown);
@@ -94,6 +96,8 @@ internal static class SettingsStore
             FullscreenHotkey = Text(json, nameof(AppSettings.FullscreenHotkey)) ?? defaults.FullscreenHotkey,
             WindowHotkey = Text(json, nameof(AppSettings.WindowHotkey)) ?? defaults.WindowHotkey,
             RepeatHotkey = Text(json, nameof(AppSettings.RepeatHotkey)) ?? defaults.RepeatHotkey,
+            LoupeZoom = Number(json, nameof(AppSettings.LoupeZoom)) ?? defaults.LoupeZoom,
+            LoupeSize = Number(json, nameof(AppSettings.LoupeSize)) ?? defaults.LoupeSize,
             AnnotationColor = Color(json, nameof(AppSettings.AnnotationColor)) ?? defaults.AnnotationColor,
             AnnotationWidth = Number(json, nameof(AppSettings.AnnotationWidth)) ?? defaults.AnnotationWidth,
             SnippingHintShown = Flag(json, nameof(AppSettings.SnippingHintShown)) ?? defaults.SnippingHintShown,

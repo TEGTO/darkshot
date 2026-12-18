@@ -15,6 +15,8 @@ public sealed class SettingsStoreTests
             AutoSaveOnCopy = true,
             RepeatHotkey = string.Empty,
             AnnotationColor = 0x00C7BE,
+            LoupeZoom = 12,
+            LoupeSize = 180,
             SnippingHintShown = true,
         };
 
