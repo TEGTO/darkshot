@@ -4,4 +4,8 @@
     <ProjectReference Include="..\..\src\Darkshot\Darkshot.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\UserSettingsGuard.cs" Link="UserSettingsGuard.cs" />
+  </ItemGroup>
+
 </Project>

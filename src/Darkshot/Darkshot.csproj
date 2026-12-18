@@ -6,6 +6,8 @@
     <RootNamespace>Darkshot</RootNamespace>
     <Product>Darkshot</Product>
     <AssemblyTitle>Darkshot</AssemblyTitle>
+    <!-- Shown as the process description in Task Manager. -->
+    <Description>Darkshot screenshot tool</Description>
     <ApplicationIcon>..\..\assets\icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Darkshot.TestSupport;
 using System.Runtime.InteropServices;
 
 namespace Darkshot.Perf.Tests.Footprint;
@@ -41,8 +42,11 @@ public sealed class IdleFootprintTests
     private const uint VkSnapshot = 0x2C;
     private static readonly TimeSpan MaxInstantCapture = TimeSpan.FromMilliseconds(150);
 
+    private const long MaxExeBytes = 5 * 1024 * 1024;
     private Process _app = null!;
     private TimeSpan _startup;
+    private UserSettingsGuard? _settings;
+    private bool _firstRunWroteSettings;
 
     [OneTimeSetUp]
     public async Task StartPublishedApp()
@@ -54,8 +58,11 @@ public sealed class IdleFootprintTests
         // Fail, not skip: publish.sh must never treat an unmeasured build as within budget.
         Assert.That(FindWindowW("Darkshot.Main", null) == 0, Is.True, "another Darkshot is already running; close it first");
 
+        _settings = new UserSettingsGuard();
+
         // Defender scans a freshly written exe on its first launch; measure the second one, like a real autostart.
         var (warmUp, _) = await LaunchAsync(exe);
+        _firstRunWroteSettings = await WaitUntilAsync(() => File.Exists(UserSettingsGuard.SettingsFile));
         warmUp.Kill();
         await warmUp.WaitForExitAsync();
         warmUp.Dispose();
@@ -86,6 +93,24 @@ public sealed class IdleFootprintTests
         }
 
         _app?.Dispose();
+        _settings?.Dispose();
+    }
+
+    [Test]
+    [Order(0)]
+    public void FirstRun_WritesSettings_SoTheWelcomeShowsOnce()
+    {
+        Assert.That(_firstRunWroteSettings, Is.True);
+    }
+
+    [Test]
+    [Order(0)]
+    public void Exe_Size_StaysWithinBudget()
+    {
+        var size = new FileInfo(PublishedExe()).Length;
+
+        TestContext.Out.WriteLine($"Exe size: {size / 1024} KB");
+        Assert.That(size, Is.LessThanOrEqualTo(MaxExeBytes), "G5");
     }
 
     [Test]

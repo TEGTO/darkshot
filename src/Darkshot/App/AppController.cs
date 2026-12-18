@@ -50,7 +50,7 @@ internal sealed unsafe class AppController : IDisposable
             _taskbarCreatedMessage = PInvoke.RegisterWindowMessage(name);
         }
 
-        var (settings, _, loadWarning) = SettingsStore.Load(settingsPath);
+        var (settings, settingsExist, loadWarning) = SettingsStore.Load(settingsPath);
         if (loadWarning is not null)
         {
             _log.Warning(loadWarning);
@@ -70,12 +70,18 @@ internal sealed unsafe class AppController : IDisposable
         if (warning is not null)
         {
             _log.Warning(warning);
-            _tray.ShowBalloon("Darkshot", warning);
         }
 
-        if (showSnippingHint)
+        // A missing file means first run: welcome once, and writing the file is what makes it "once".
+        var welcome = settingsExist ? null : StartupWarnings.Welcome(bindings);
+        if (string.Join(Environment.NewLine, new[] { welcome, warning }.OfType<string>()) is { Length: > 0 } balloon)
         {
-            Persist(_settings with { SnippingHintShown = true });
+            _tray.ShowBalloon("Darkshot", balloon, warning: warning is not null);
+        }
+
+        if (showSnippingHint || !settingsExist)
+        {
+            Persist(_settings with { SnippingHintShown = _settings.SnippingHintShown || showSnippingHint });
         }
     }
 

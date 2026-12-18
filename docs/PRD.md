@@ -15,12 +15,12 @@ Darkshot is a fast, fully **offline** screenshot tool for Windows. Press PrintSc
 
 | # | Goal | Budget | How it is measured |
 |---|---|---|---|
-| G1 | Idle memory | ≤ 6 MB private bytes (M1: 3.5 MB) | `IdleFootprintTests`, Process Explorer |
+| G1 | Idle memory | ≤ 6 MB private bytes (M1: 3.5 MB; M8: 3.7 MB) | `IdleFootprintTests`, Process Explorer |
 | G2 | Idle CPU | ~0% (≤ 50 ms CPU per 10 s; M1: 0 ms) | `IdleFootprintTests` |
 | G3 | Hotkey → overlay visible | < 100 ms (4K, 2 monitors; M2: 51–68 ms on 1× 1080p, 2×4K not yet measured) | `IdleFootprintTests` (real hotkey message to the AOT exe) + `CaptureBenchmarks` |
-| G4 | Memory after capture closes | back to within +1 MB of idle (M5: +0.6 MB after region, fullscreen, window and repeat captures) | `IdleFootprintTests`; every capture ends with an aggressive compacting GC plus a working-set trim, because its multi-MB buffers sit on the large-object heap a normal GC rarely visits |
-| G5 | Binary size | `Darkshot.exe` ≤ 5 MB (M1: 1.3 MB) | `publish.sh` prints size |
-| G6 | Startup to tray icon | < 150 ms (M1: 45–65 ms warm) | `IdleFootprintTests` (second launch; the first is slowed by Defender scanning the new exe) |
+| G4 | Memory after capture closes | back to within +1 MB of idle (M8: +0.6 MB after region, fullscreen, window and repeat captures, pin and Options) | `IdleFootprintTests`; every capture ends with an aggressive compacting GC plus a working-set trim, because its multi-MB buffers sit on the large-object heap a normal GC rarely visits |
+| G5 | Binary size | `Darkshot.exe` ≤ 5 MB (M1: 1.3 MB; M8: 1.8 MB) | `IdleFootprintTests` (fails the release above budget) |
+| G6 | Startup to tray icon | < 150 ms (M1: 45–65 ms warm; M8: 60–68 ms) | `IdleFootprintTests` (second launch; the first is slowed by Defender scanning the new exe) |
 
 ### Non-goals
 
@@ -45,6 +45,7 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 - FR-T3: **Right-click** opens the menu: Capture region · Capture fullscreen · Capture window · Options · Exit (as in Lightshot). Shortcuts are shown right-aligned.
 - FR-T4: When Explorer restarts (`TaskbarCreated`), the icon is added back.
 - FR-T5: Single instance per user session (named mutex). A second launch exits silently.
+- FR-T6: First run (no settings file yet): one info balloon says the app lives in the tray, names the region hotkey and points at right-click → Options. Setup starts the app with no window, so without it nothing visible happens after install.
 
 ### 4.2 Hotkeys
 
@@ -210,7 +211,7 @@ Tooling matches the author's other .NET projects:
 | M5 ✅ | Fullscreen, active window, repeat region, include cursor | FR-C2 to C5 |
 | M6 ✅ | Pin to screen | FR-P* |
 | M7 ✅ | Options dialog, settings file, autostart, auto-save | §4.8 |
-| M8 | Perf budgets enforced (G4), packaging polish, first-run balloon | All goals green in `publish.sh` |
+| M8 ✅ | Perf budgets enforced (G4), packaging polish, first-run balloon | All goals green in `publish.sh` |
 
 ## 12. Open questions
 

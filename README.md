@@ -53,9 +53,11 @@ Performance:
 
 ```bash
 dotnet publish src/Darkshot -c Release -r win-x64 -o artifacts/publish
-dotnet test tests/Darkshot.Perf.Tests --filter TestCategory=Footprint   # idle RAM / CPU budgets vs the AOT exe
+dotnet test tests/Darkshot.Perf.Tests --filter TestCategory=Footprint   # RAM / CPU / size / startup budgets vs the AOT exe
 dotnet run -c Release --project tests/Darkshot.Perf.Tests -- --filter '*'   # BenchmarkDotNet micro-benchmarks
 ```
+
+The footprint tests run the exe as a fresh install: they move `%APPDATA%\darkshot\settings.json` aside for the run and put it back afterwards.
 
 ## Pack (build the installer)
 

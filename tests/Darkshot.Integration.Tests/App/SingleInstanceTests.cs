@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Darkshot.TestSupport;
 
 namespace Darkshot.Integration.Tests.App;
 
@@ -14,6 +15,7 @@ public sealed class SingleInstanceTests
         var exe = Path.Combine(AppContext.BaseDirectory, "Darkshot.exe");
         Assume.That(File.Exists(exe), Is.True, $"app host not found at {exe}");
 
+        using var settings = new UserSettingsGuard();
         using var first = Process.Start(exe);
         try
         {

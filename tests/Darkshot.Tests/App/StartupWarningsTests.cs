@@ -31,4 +31,16 @@ public sealed class StartupWarningsTests
 
         Assert.That(warning, Is.EqualTo($"Hotkeys used by another app: PrintScreen.{Environment.NewLine}{StartupWarnings.SnippingToolHint}"));
     }
+
+    [Test]
+    public void Welcome_RegionHotkeyBound_NamesIt()
+    {
+        Assert.That(StartupWarnings.Welcome(HotkeyDefaults.Bindings), Does.Contain("Press PrintScreen to capture"));
+    }
+
+    [Test]
+    public void Welcome_NoRegionHotkey_PointsAtTheIcon()
+    {
+        Assert.That(StartupWarnings.Welcome(new Dictionary<AppCommand, Hotkey>()), Does.StartWith("Darkshot runs in the tray. Click the icon"));
+    }
 }

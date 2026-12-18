@@ -43,13 +43,13 @@ internal sealed unsafe class TrayIcon : IDisposable
         PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_ADD, &data);
     }
 
-    public void ShowBalloon(string title, string text)
+    public void ShowBalloon(string title, string text, bool warning = true)
     {
         var data = CreateData();
         data.uFlags = NOTIFY_ICON_DATA_FLAGS.NIF_INFO;
         data.szInfoTitle = Truncate(title, data.szInfoTitle.Length);
         data.szInfo = Truncate(text, data.szInfo.Length);
-        data.dwInfoFlags = NOTIFY_ICON_INFOTIP_FLAGS.NIIF_WARNING;
+        data.dwInfoFlags = warning ? NOTIFY_ICON_INFOTIP_FLAGS.NIIF_WARNING : NOTIFY_ICON_INFOTIP_FLAGS.NIIF_INFO;
         PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_MODIFY, &data);
     }
 
