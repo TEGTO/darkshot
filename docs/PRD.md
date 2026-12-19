@@ -157,7 +157,7 @@ One small native dialog, opened from the tray menu:
 
 ## 7. Non-functional requirements
 
-- NFR-1 Repainting: only invalidate dirty rectangles (the strips between the old and new selection outlines, the toolbar, loupe and brush areas); each rectangle of the update region is painted on its own into one shared buffer, which reaches the screen in a single blit clipped to the update region (piece-by-piece blits let the screen refresh in between, so a shape crossing several pieces flickered), straight after the input that changed it, so drags never trail the mouse. Never redraw the full virtual screen or the whole selection on mouse move.
+- NFR-1 Repainting: only invalidate dirty rectangles (the strips between the old and new selection outlines, the toolbar, loupe and brush areas); each changed rectangle is painted on its own into the overlay's own copy of its frame, and the box around them is handed to the compositor whole as a layered window (UpdateLayeredWindow), straight after the input that changed it, so drags never trail the mouse. Painting the window's own surface (WM_PAINT and blits) let the compositor present frames missing part of the latest update, so the far sides of a fast-growing rectangle blinked off. During a drag, paints are paced to the display (one per composition), since a real mouse moves several times per frame. Never redraw the full virtual screen or the whole selection on mouse move.
 - NFR-2 Memory: delete all HBITMAPs and DCs when the overlay or a pin closes, then call `SetProcessWorkingSetSize(-1, -1)` to return to the idle budget (G4).
 - NFR-3 Idle: the main thread blocks in `GetMessage`. No timers, polling or background threads while idle.
 - NFR-4 No admin rights needed. Runs `asInvoker`.
@@ -189,7 +189,7 @@ Tooling matches the author's other .NET projects:
 | Suite | Project | Covers |
 |---|---|---|
 | Unit | `tests/Darkshot.Tests` | Selection geometry and handles, toolbar placement and flipping, filename pattern, settings defaults and serialization, undo/redo stack, hotkey parsing, log rotation |
-| Integration | `tests/Darkshot.Integration.Tests` | Real GDI capture of a known window, WIC encode/decode round trip (PNG/JPEG/BMP), clipboard round trip, settings file IO incl. corrupt file, hotkey register and conflict, autostart registry, launching the exe (single instance) |
+| Integration | `tests/Darkshot.Integration.Tests` | Real GDI capture of a known window, every frame presented to the monitor while a rectangle grows fast shows all four sides (Desktop Duplication), WIC encode/decode round trip (PNG/JPEG/BMP), clipboard round trip, settings file IO incl. corrupt file, hotkey register and conflict, autostart registry, launching the exe (single instance) |
 | Perf | `tests/Darkshot.Perf.Tests` | BenchmarkDotNet (capture, encode, overlay frame render, annotation flatten). **Footprint tests** run against the published AOT exe: idle private bytes (G1), idle CPU (G2), memory after capture (G4) |
 
 `publish.sh` runs the unit and integration tests first, then the footprint tests against the freshly published exe. A failure stops packaging.

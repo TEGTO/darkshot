@@ -34,7 +34,7 @@ public sealed class OverlayResponsivenessTests
         _capture = CapturedScreen.Blank(_monitor);
         _capture.OriginalPixels().Fill(0xFFE8E8F0);
         _capture.RefreshDimmed();
-        _overlay = new OverlayWindow(_capture, (_, _) => { }, showLoupe: false);
+        _overlay = new OverlayWindow(_capture, (_, _) => { }, showLoupe: false, paceToDisplay: false); // the paint work, not the wait for the display
         _overlay.Show();
         Drag(new Point(100, 100), new Point(_monitor.Width - 200, _monitor.Height - 200));
     }

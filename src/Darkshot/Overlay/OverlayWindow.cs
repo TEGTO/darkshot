@@ -21,11 +21,21 @@ internal sealed unsafe class OverlayWindow : IDisposable
     private const uint HitClient = 1;
     private const nuint WidthReadoutTimer = 1;
     private const nuint HoldTimer = 2;
+    private readonly bool _paceToDisplay;
+    // A layered window: the frame is kept here and handed to the compositor whole (UpdateLayeredWindow). Painting the
+    // window's own surface (WM_PAINT and blits) let the compositor present frames missing part of the latest update,
+    // so the sides of a fast-growing rectangle blinked off, even with a single blit per frame.
+    private readonly DibSurface _drawn;
+
+    // What changed since the last present; painted piece by piece, so far-apart strips don't repaint all between.
+    private readonly HRGN _pending;
+    private bool _presentPosted;
     private const uint HoldMs = 300; // press-and-hold on a group button opens its flyout
-    private const int ComplexRegion = 3;
+    private const int NullRegion = 1;
     private const int MaxRegionBytes = 1024; // header + ~60 rectangles
     private const uint WidthReadoutMs = 1000;
     private const int WheelDelta = 120;
+    private const uint WmPresent = 0x8000 + 1; // WM_APP + 1: present what Refresh-only paths invalidated
 
     private static readonly Dictionary<ushort, OverlayKey> Keys = new()
     {
@@ -68,16 +78,16 @@ internal sealed unsafe class OverlayWindow : IDisposable
     private bool _finished;
     private bool _disposed;
 
-    public OverlayWindow(CapturedScreen capture, FinishedHandler onFinished, AnnotationStyle? style = null, ColorPicker? colors = null, int loupeZoom = 8, int loupeSize = 120, bool showLoupe = true)
+    public OverlayWindow(CapturedScreen capture, FinishedHandler onFinished, AnnotationStyle? style = null, ColorPicker? colors = null, int loupeZoom = 8, int loupeSize = 120, bool showLoupe = true, bool paceToDisplay = true)
     {
         _capture = capture;
+        _paceToDisplay = paceToDisplay;
         _onFinished = onFinished;
         _colors = colors ?? new ColorPicker();
-        PInvoke.BufferedPaintInit();
 
         var options = new WindowOptions(
             WNDCLASS_STYLES.CS_DBLCLKS,
-            WINDOW_EX_STYLE.WS_EX_TOPMOST | WINDOW_EX_STYLE.WS_EX_TOOLWINDOW,
+            WINDOW_EX_STYLE.WS_EX_TOPMOST | WINDOW_EX_STYLE.WS_EX_TOOLWINDOW | WINDOW_EX_STYLE.WS_EX_LAYERED,
             WINDOW_STYLE.WS_POPUP,
             capture.ScreenBounds);
         _window = new NativeWindow("Darkshot.Overlay", options, HandleMessage);
@@ -86,6 +96,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
         _metrics = OverlayMetrics.ForDpi(dpi, loupeZoom, loupeSize, showLoupe);
         _crosshair = Crosshair.Create(dpi);
         _renderer = new OverlayRenderer(capture, _metrics, dpi);
+        _drawn = new DibSurface(capture.ScreenBounds.Size);
+        _pending = PInvoke.CreateRectRgn(0, 0, capture.ScreenBounds.Width, capture.ScreenBounds.Height); // the first frame is all of it
         _state = new OverlayState(new Rectangle(Point.Empty, capture.ScreenBounds.Size), _metrics.HandleGrab);
         _session = new OverlaySession(_state, new AnnotationEditor(style ?? new AnnotationStyle(), _text.Render), _metrics, MonitorAt);
 
@@ -105,9 +117,9 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
     public void Show()
     {
+        Present(); // before showing, so a layered window never shows an empty frame
         PInvoke.ShowWindow(_window.Handle, SHOW_WINDOW_CMD.SW_SHOW);
         PInvoke.SetForegroundWindow(_window.Handle);
-        PInvoke.UpdateWindow(_window.Handle);
     }
 
     // Screen coordinates, like the capture bounds.
@@ -148,10 +160,11 @@ internal sealed unsafe class OverlayWindow : IDisposable
         _disposed = true;
         _window.Dispose();
         _renderer.Dispose();
+        _drawn.Dispose();
+        PInvoke.DeleteObject(new HGDIOBJ(_pending.Value));
         _text.Dispose();
         _capture.Dispose();
         PInvoke.DestroyCursor(_crosshair);
-        PInvoke.BufferedPaintUnInit();
     }
 
     private static Point PointFrom(LPARAM lParam) => new((short)(lParam.Value & 0xFFFF), (short)((lParam.Value >> 16) & 0xFFFF));
@@ -165,7 +178,11 @@ internal sealed unsafe class OverlayWindow : IDisposable
         switch (msg)
         {
             case PInvoke.WM_PAINT:
-                Paint();
+                Validate();
+                return 0;
+            case WmPresent:
+                _presentPosted = false;
+                Present();
                 return 0;
             case PInvoke.WM_ERASEBKGND:
                 return 1; // the paint covers every pixel; erasing first would flash
@@ -243,10 +260,20 @@ internal sealed unsafe class OverlayWindow : IDisposable
         Refresh();
         if (result.Action == OverlayAction.None)
         {
-            // WM_PAINT waits until no input is queued, so during a fast drag the picture would trail the mouse.
-            PInvoke.UpdateWindow(_window.Handle);
+            // Now, not from the posted message: that waits behind queued input, so during a fast drag it would trail the mouse.
+            Present();
+
+            // A real mouse moves several times per display frame, and painting that often let the compositor pick up a
+            // half-copied frame: a fast-dragged side blinked off. Waiting for the composition starts the next paint just
+            // after a vblank, finished long before the next one, at no extra latency (moves made meanwhile coalesce).
+            if (_paceToDisplay && Dragging)
+            {
+                PInvoke.DwmFlush();
+            }
         }
     }
+
+    private bool Dragging => _session.Editor.IsDrawing || _session.Editor.IsDraggingText || _state.Mode is OverlayMode.Creating or OverlayMode.Moving or OverlayMode.Resizing;
 
     private PCWSTR CursorAt(Point point)
     {
@@ -307,8 +334,20 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
     private void Invalidate(Rectangle area)
     {
-        var rect = new RECT { left = area.Left, top = area.Top, right = area.Right, bottom = area.Bottom };
-        PInvoke.InvalidateRect(_window.Handle, &rect, false);
+        // Strokes, the label and the loupe can reach past the edge; InvalidateRect used to clip them for us.
+        area = Rectangle.Intersect(area, new Rectangle(Point.Empty, _capture.ScreenBounds.Size));
+        if (area.IsEmpty)
+        {
+            return;
+        }
+
+        var piece = PInvoke.CreateRectRgn(area.Left, area.Top, area.Right, area.Bottom);
+        PInvoke.CombineRgn(_pending, _pending, piece, RGN_COMBINE_MODE.RGN_OR);
+        PInvoke.DeleteObject(new HGDIOBJ(piece.Value));
+        if (!_presentPosted)
+        {
+            _presentPosted = PInvoke.PostMessage(_window.Handle, WmPresent, default, default);
+        }
     }
 
     private OverlayFrame BuildFrame() => OverlayFrame.Build(_session, _metrics, _renderer.MeasureLabel, MonitorAt);
@@ -324,21 +363,43 @@ internal sealed unsafe class OverlayWindow : IDisposable
             r.right - _capture.ScreenBounds.X, r.bottom - _capture.ScreenBounds.Y);
     }
 
-    private void Paint()
+    // Layered windows draw nothing in WM_PAINT; it only has to be validated so it stops coming.
+    private void Validate()
     {
-        var region = PInvoke.CreateRectRgn(0, 0, 0, 0);
-        var parts = (int)PInvoke.GetUpdateRgn(_window.Handle, region, false) == ComplexRegion ? RegionRects(region) : null;
-        PInvoke.DeleteObject(new HGDIOBJ(region.Value));
-
         PAINTSTRUCT paint;
-        var dc = PInvoke.BeginPaint(_window.Handle, &paint);
-        var bounds = Rectangle.FromLTRB(paint.rcPaint.left, paint.rcPaint.top, paint.rcPaint.right, paint.rcPaint.bottom);
-        PaintAreas(dc, bounds, parts ?? [bounds]);
-
+        PInvoke.BeginPaint(_window.Handle, &paint);
         PInvoke.EndPaint(_window.Handle, &paint);
     }
 
-    // The update region's own rectangles: a moved selection's old and new strips are far apart, and painting their
+    private void Present()
+    {
+        RECT box;
+        if ((int)PInvoke.GetRgnBox(_pending, &box) == NullRegion)
+        {
+            return;
+        }
+
+        var bounds = Rectangle.FromLTRB(box.left, box.top, box.right, box.bottom);
+        PaintPieces(RegionRects(_pending) ?? [bounds]);
+        PInvoke.SetRectRgn(_pending, 0, 0, 0, 0);
+
+        var position = _capture.ScreenBounds.Location;
+        var size = new SIZE(_capture.ScreenBounds.Width, _capture.ScreenBounds.Height);
+        var source = System.Drawing.Point.Empty;
+        var info = new UPDATELAYEREDWINDOWINFO
+        {
+            cbSize = (uint)sizeof(UPDATELAYEREDWINDOWINFO),
+            pptDst = &position,
+            psize = &size,
+            hdcSrc = _drawn.Dc,
+            pptSrc = &source,
+            dwFlags = UPDATE_LAYERED_WINDOW_FLAGS.ULW_OPAQUE,
+            prcDirty = &box,
+        };
+        PInvoke.UpdateLayeredWindowIndirect(_window.Handle, &info);
+    }
+
+    // The pending region's own rectangles: a moved selection's old and new strips are far apart, and painting their
     // bounding box would repaint the whole selection. Too many pieces cost more than the box.
     private static Rectangle[]? RegionRects(HRGN region)
     {
@@ -365,40 +426,21 @@ internal sealed unsafe class OverlayWindow : IDisposable
         return result;
     }
 
-    // All pieces go into one buffer that reaches the screen in a single blit (clipped to the update region by BeginPaint):
-    // blitting piece by piece let the screen refresh in between, so a shape crossing several pieces flickered.
-    private void PaintAreas(HDC dc, Rectangle bounds, Rectangle[] clips)
+    private void PaintPieces(Rectangle[] clips)
     {
-        var target = new RECT { left = bounds.Left, top = bounds.Top, right = bounds.Right, bottom = bounds.Bottom };
-        HDC buffer;
-        // Top-down DIB so the rasterizer can write the buffer's pixels directly.
-        var bufferedPaint = PInvoke.BeginBufferedPaint(dc, &target, BP_BUFFERFORMAT.BPBF_TOPDOWNDIB, null, &buffer);
-        if (bufferedPaint == 0)
-        {
-            foreach (var clip in clips)
-            {
-                _renderer.Paint(dc, [], 0, clip, _session, _frame); // no buffer available: draw directly rather than not at all
-            }
-
-            return;
-        }
-
-        RGBQUAD* bits;
-        int stride;
-        var hasBits = PInvoke.GetBufferedPaintBits(bufferedPaint, &bits, &stride).Succeeded;
+        var width = _capture.ScreenBounds.Width;
+        var pixels = _drawn.Pixels();
         foreach (var clip in clips)
         {
-            var pixels = hasBits
-                ? new Span<uint>((uint*)bits + ((clip.Y - bounds.Y) * stride) + (clip.X - bounds.X), ((clip.Height - 1) * stride) + clip.Width)
-                : [];
+            var piece = pixels.Slice((clip.Y * width) + clip.X, ((clip.Height - 1) * width) + clip.Width);
 
             // Chrome drawn for one piece must not spill over pieces already painted.
-            var saved = PInvoke.SaveDC(buffer);
-            PInvoke.IntersectClipRect(buffer, clip.Left, clip.Top, clip.Right, clip.Bottom);
-            _renderer.Paint(buffer, pixels, stride, clip, _session, _frame);
-            PInvoke.RestoreDC(buffer, saved);
+            var saved = PInvoke.SaveDC(_drawn.Dc);
+            PInvoke.IntersectClipRect(_drawn.Dc, clip.Left, clip.Top, clip.Right, clip.Bottom);
+            _renderer.Paint(_drawn.Dc, piece, width, clip, _session, _frame);
+            PInvoke.RestoreDC(_drawn.Dc, saved);
         }
 
-        PInvoke.EndBufferedPaint(bufferedPaint, true);
+        PInvoke.GdiFlush(); // the last chrome must land before the blit to the window
     }
 }
