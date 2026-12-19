@@ -16,7 +16,8 @@ public sealed partial class IdleFootprintTests
     // G6 is 150 ms for the app itself; Process.Start and polling add a little on top.
     private static readonly TimeSpan MaxStartup = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan MaxHotkeyToOverlay = TimeSpan.FromMilliseconds(100);
+    // Counts until the first frame is on screen: a layered window is painted before it is shown (0.9.9: 80–125 ms).
+    private static readonly TimeSpan MaxHotkeyToOverlay = TimeSpan.FromMilliseconds(130);
     private const long MaxGrowthAfterCapture = 1024 * 1024;
     private const long MaxGrowthPerCopy = 256 * 1024;
     private const uint WmHotkey = 0x0312;

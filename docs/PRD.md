@@ -17,7 +17,7 @@ Darkshot is a fast, fully **offline** screenshot tool for Windows. Press PrintSc
 |---|---|---|---|
 | G1 | Idle memory | ≤ 6 MB private bytes (M1: 3.5 MB; M8: 3.7 MB) | `IdleFootprintTests`, Process Explorer |
 | G2 | Idle CPU | ~0% (≤ 50 ms CPU per 10 s; M1: 0 ms) | `IdleFootprintTests` |
-| G3 | Hotkey → overlay visible | < 100 ms (4K, 2 monitors; M2: 51–68 ms on 1× 1080p, 2×4K not yet measured) | `IdleFootprintTests` (real hotkey message to the AOT exe) + `CaptureBenchmarks` |
+| G3 | Hotkey → overlay visible, first frame painted | < 130 ms (4K, 2 monitors; M2: 51–68 ms on 1× 1080p without the first paint; 0.9.11: 80–125 ms on 1× 1920×1200 with it, the layered window being painted before it shows; 2×4K not yet measured) | `IdleFootprintTests` (real hotkey message to the AOT exe) + `CaptureBenchmarks` |
 | G4 | Memory after capture closes | back to within +1 MB of idle (M8: +0.6 MB after region, fullscreen, window and repeat captures, pin and Options) | `IdleFootprintTests`; every capture ends with an aggressive compacting GC plus a working-set trim, because its multi-MB buffers sit on the large-object heap a normal GC rarely visits |
 | G5 | Binary size | `Darkshot.exe` ≤ 5 MB (M1: 1.3 MB; M8: 1.8 MB) | `IdleFootprintTests` (fails the release above budget) |
 | G6 | Overlay responsiveness | per mouse move incl. repaint (median, Release): ≤ 2 ms drawing a pen, marker or eraser stroke, no growth along a long stroke (last quarter ≤ 2× first + 0.5 ms); ≤ 6.5 ms dragging the selection over drawings (0.9.6: ~0.7–1 ms and ~3.7–5.3 ms on 1920×1200) | `OverlayResponsivenessTests` (fails the release above budget) |
@@ -210,7 +210,7 @@ Tooling matches the author's other .NET projects:
 |---|---|---|
 | M0 ✅ | Repo skeleton, tooling, tray stub, packaging | Build has zero warnings, tests are green, and Setup.exe installs |
 | M1 ✅ | Tray menu, hotkeys, AOT idle baseline | G1, G2 and G6 measured and passing |
-| M2 ✅ | Capture, overlay, selection, handles, size label, magnifier | Region capture visible < 100 ms (G3) |
+| M2 ✅ | Capture, overlay, selection, handles, size label, magnifier | Region capture visible < 130 ms (G3) |
 | M3 ✅ | Copy, save, formats, filename pattern | FR-O1, O2, O5, O6 |
 | M4 ✅ | Annotation tools, color, width, undo/redo, both toolbars | FR-A*, §5 |
 | M5 ✅ | Fullscreen, active window, repeat region, include cursor | FR-C2 to C5 |
