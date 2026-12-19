@@ -32,6 +32,11 @@ public sealed class SelectionGeometryTests
     [TestCase(100, 200, "BottomLeft")]
     [TestCase(97, 150, "Left")]
     [TestCase(150, 150, "Inside")]
+    [TestCase(125, 103, "Inside")] // just past the border band
+    [TestCase(125, 100, "Border")] // the top line between two boxes moves
+    [TestCase(130, 201, "Border")]
+    [TestCase(100, 130, "Border")]
+    [TestCase(125, 96, "None")]
     [TestCase(50, 50, "None")]
     public void HitTest_Point_ReturnsHandle(int x, int y, string expected)
     {
@@ -40,6 +45,22 @@ public sealed class SelectionGeometryTests
         var hit = SelectionGeometry.HitTest(selection, new Point(x, y), tolerance: 4);
 
         Assert.That(hit.ToString(), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void Subtract_Overlapping_ReturnsTheUncoveredStrips()
+    {
+        var parts = SelectionGeometry.Subtract(Rectangle.FromLTRB(0, 0, 100, 100), Rectangle.FromLTRB(10, 20, 100, 100)).ToArray();
+
+        Assert.That(parts, Is.EquivalentTo(new[] { Rectangle.FromLTRB(0, 0, 100, 20), Rectangle.FromLTRB(0, 20, 10, 100) }));
+    }
+
+    [Test]
+    public void Subtract_Disjoint_ReturnsTheWholeRectangle()
+    {
+        var a = Rectangle.FromLTRB(0, 0, 10, 10);
+
+        Assert.That(SelectionGeometry.Subtract(a, Rectangle.FromLTRB(10, 0, 20, 10)), Is.EqualTo(new[] { a }));
     }
 
     [Test]

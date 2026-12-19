@@ -118,18 +118,41 @@ public sealed class OverlaySessionTests
     }
 
     [Test]
-    public void Typing_Escape_CancelsTextWithoutClosing()
+    public void Typing_Escape_ClosesTheOverlay()
     {
         StartTyping();
         _session.Char('x');
 
-        var result = _session.KeyDown(OverlayKey.Escape, shift: false, ctrl: false);
+        Assert.That(_session.KeyDown(OverlayKey.Escape, shift: false, ctrl: false).Action, Is.EqualTo(OverlayAction.Close));
+    }
+
+    [Test]
+    public void MouseDown_ToolOutsideSelection_DrawsInsteadOfSelecting()
+    {
+        _session.KeyDown(OverlayKey.P, shift: false, ctrl: false);
+
+        var result = _session.MouseDown(new Point(100, 100));
+        _session.MouseMove(new Point(450, 450), shift: false);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(result.Action, Is.EqualTo(OverlayAction.None));
-            Assert.That(_session.Editor.IsTyping, Is.False);
-            Assert.That(_session.State.Selection, Is.EqualTo(Selected));
+            Assert.That(result.Dirty, Is.Not.Null, "a stroke started");
+            Assert.That(_session.Editor.IsDrawing, Is.True);
+            Assert.That(_session.State.Selection, Is.EqualTo(Selected), "the selection stays");
+        }
+    }
+
+    [Test]
+    public void IsDrawingArea_ToolOnBorderOrHandle_IsFalse()
+    {
+        _session.KeyDown(OverlayKey.P, shift: false, ctrl: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_session.IsDrawingArea(new Point(600, 300)), Is.False, "top border moves");
+            Assert.That(_session.IsDrawingArea(Selected.Location), Is.False, "corner box resizes");
+            Assert.That(_session.IsDrawingArea(new Point(600, 500)), Is.True);
+            Assert.That(_session.IsDrawingArea(new Point(50, 50)), Is.True, "outside the selection too");
         }
     }
 

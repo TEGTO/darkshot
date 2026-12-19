@@ -6,6 +6,7 @@ internal enum SelectionHandle
 {
     None,
     Inside,
+    Border, // the edge line itself: drags move the selection, like Lightshot; only the boxes resize
     TopLeft,
     Top,
     TopRight,
@@ -46,7 +47,7 @@ internal static class SelectionGeometry
         };
     }
 
-    // Handles win over Inside so tiny selections stay resizable.
+    // Handles win over the border and Inside so tiny selections stay resizable.
     public static SelectionHandle HitTest(Rectangle selection, Point point, int tolerance)
     {
         foreach (var handle in ResizeHandles)
@@ -58,7 +59,29 @@ internal static class SelectionGeometry
             }
         }
 
+        var band = Math.Max(2, tolerance / 2);
+        if (Rectangle.Inflate(selection, band, band).Contains(point) && !Rectangle.Inflate(selection, -band, -band).Contains(point))
+        {
+            return SelectionHandle.Border;
+        }
+
         return selection.Contains(point) ? SelectionHandle.Inside : SelectionHandle.None;
+    }
+
+    // The parts of a not covered by b, as up to four non-overlapping rectangles.
+    public static IEnumerable<Rectangle> Subtract(Rectangle a, Rectangle b)
+    {
+        var overlap = Rectangle.Intersect(a, b);
+        Rectangle[] parts = overlap.Width <= 0 || overlap.Height <= 0
+            ? [a]
+            :
+            [
+                Rectangle.FromLTRB(a.Left, a.Top, a.Right, overlap.Top),
+                Rectangle.FromLTRB(a.Left, overlap.Bottom, a.Right, a.Bottom),
+                Rectangle.FromLTRB(a.Left, overlap.Top, overlap.Left, overlap.Bottom),
+                Rectangle.FromLTRB(overlap.Right, overlap.Top, a.Right, overlap.Bottom),
+            ];
+        return parts.Where(part => part is { Width: > 0, Height: > 0 });
     }
 
     // Dragging an edge past the opposite one flips the selection instead of collapsing it.

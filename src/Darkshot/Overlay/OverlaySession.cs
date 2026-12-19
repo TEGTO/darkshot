@@ -23,9 +23,10 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
 
     public ToolbarButton? Hovered => Editor.IsDrawing ? null : Toolbars?.HitTest(State.Cursor);
 
-    // Where a click would draw rather than move the selection or hit a toolbar.
+    // With a tool, a click draws anywhere but on the toolbars, handles and border (which still move and resize the
+    // selection); strokes may run outside the selection, and only the part inside it is copied.
     public bool IsDrawingArea(Point point) =>
-        Editor.Tool is not null && State.Mode == OverlayMode.Selected && State.HandleAt(point) == SelectionHandle.Inside
+        Editor.Tool is not null && State.Mode == OverlayMode.Selected && State.HandleAt(point) is SelectionHandle.Inside or SelectionHandle.None
         && Toolbars?.Contains(point) != true;
 
     public SessionResult MouseDown(Point point)
@@ -98,7 +99,7 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
         {
             return key switch
             {
-                OverlayKey.Escape => new SessionResult(Dirty: Editor.CancelText()),
+                OverlayKey.Escape => new SessionResult(OverlayAction.Close),
                 OverlayKey.Enter => new SessionResult(Dirty: Editor.CommitText()),
                 OverlayKey.Backspace => new SessionResult(Dirty: Editor.Backspace()),
                 OverlayKey.C or OverlayKey.S when ctrl => Finish(State.KeyDown(key, shift, ctrl)),

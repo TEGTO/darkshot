@@ -74,20 +74,20 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 ### 4.4 Selection (region overlay)
 
 - FR-S1: The frozen screenshot is shown with a dark dim (about 50%). The selection area is shown undimmed.
-- FR-S2: Drag to create the selection, 8 handles to resize, drag inside to move, and arrow keys to nudge by 1 px (Shift+arrow: 10 px).
+- FR-S2: Drag to create the selection. Only the 8 handle boxes resize it; dragging inside it or on its border line moves it (as in Lightshot). Arrow keys nudge by 1 px (Shift+arrow: 10 px).
 - FR-S3: A size label (`W × H`) sits at the top-left corner of the selection.
 - FR-S4: A **magnifier loupe** (on by default, a checkbox in Options) near the cursor while selecting shows a zoomed pixel grid (default 8×, 120 px; both set in Options: 4/6/8/12/16× and Small 100 / Medium 120 / Large 180 px; never narrower than 100 px so the text fits), cursor coordinates and the hex color under the cursor. It hides once the selection is done.
-- FR-S5: Right-click or Esc with no selection closes the overlay. Esc with a selection clears the selection first, and a second Esc closes.
+- FR-S5: Esc closes the overlay at once, with or without a selection, and discards any text being typed (as in Lightshot). Right-click clears the selection first (or cancels the text being typed), and a second right-click closes.
 - FR-S6: Double-click inside the selection copies and closes (same as Enter).
 - FR-S7: Over the selectable area the cursor is Darkshot's own crosshair: a white core with a dark outline and an open centre, sized for the DPI, so it shows on white and on the dim alike.
 
 ### 4.5 Annotations
 
-- FR-A1 tools: **Pen** (P), **Line** (L), **Arrow** (A), **Rectangle** (R), **Marker / highlighter** (M, freehand, 40% opacity, 4× the stroke width; overlapping parts of one stroke do not darken), **Text** (T). Pressing a tool key or button again goes back to moving the selection. With a tool active, dragging inside the selection draws; the handles still resize it. Annotations are clipped to the selection.
+- FR-A1 tools: **Pen** (P), **Line** (L), **Arrow** (A), **Rectangle** (R), **Marker / highlighter** (M, freehand, 40% opacity, 4× the stroke width; overlapping parts of one stroke do not darken), **Text** (T). Pressing a tool key or button again goes back to moving the selection. With a tool active, dragging anywhere (inside the selection or over the dim) draws; the handles still resize it and the border still moves it. Annotations stay visible over the dim, as in Lightshot; only the part inside the selection is copied, saved or pinned.
 - FR-A2: Color: the swatch button opens the native color dialog (`ChooseColor`) with 8 presets in its custom slots. The last color (default red `#FF3B30`) and width are remembered across restarts (settings file).
-- FR-A3: Stroke width: mouse wheel while a tool is active (1–20 px, default 3), shown as "Width N" in the size label for 1 s.
+- FR-A3: Stroke width: mouse wheel while a tool is active (1–20 px, default 3), shown as "Width N" in the size label for 1 s. With a stroke tool, a circle the size of the stroke (white ring, dark outline) follows the cursor wherever a click would draw.
 - FR-A4: Shift constrains a line or arrow to 45° steps and a rectangle to a square.
-- FR-A5: Text tool: click to place inline text (typed straight onto the overlay with a caret, no EDIT control), Enter or clicking away commits, Esc or right-click cancels, Backspace deletes. While typing, letter keys type instead of switching tools. The font (Segoe UI semibold, grayscale anti-aliasing so no ClearType fringes are baked in) follows the stroke width.
+- FR-A5: Text tool: click to place inline text (typed straight onto the overlay with a caret, no EDIT control), Enter or clicking away commits, right-click cancels (Esc closes the overlay, FR-S5), Backspace deletes. While typing, letter keys type instead of switching tools. The font (Segoe UI semibold, grayscale anti-aliasing so no ClearType fringes are baked in) follows the stroke width.
 - FR-A6: Undo (Ctrl+Z) and redo (Ctrl+Y / Ctrl+Shift+Z) without a limit while the overlay is open.
 - FR-A7: Annotations are stored as vector shapes and only flattened into pixels on output.
 - FR-A8: Moving or resizing the selection after annotating keeps the annotations at their screen positions.
@@ -146,7 +146,7 @@ One small native dialog, opened from the tray menu:
 
 | Key | Action |
 |---|---|
-| Esc | Clear selection, then close |
+| Esc | Close the overlay |
 | Enter / Ctrl+C | Copy and close |
 | Ctrl+S | Save as |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
@@ -156,7 +156,7 @@ One small native dialog, opened from the tray menu:
 
 ## 7. Non-functional requirements
 
-- NFR-1 Repainting: only invalidate dirty rectangles (old ∪ new selection, the toolbar and loupe areas), double-buffered with one blit per frame. Never redraw the full virtual screen on mouse move.
+- NFR-1 Repainting: only invalidate dirty rectangles (the strips between the old and new selection outlines, the toolbar, loupe and brush areas); each rectangle of the update region is painted on its own, double-buffered, straight after the input that changed it, so drags never trail the mouse. Never redraw the full virtual screen or the whole selection on mouse move.
 - NFR-2 Memory: delete all HBITMAPs and DCs when the overlay or a pin closes, then call `SetProcessWorkingSetSize(-1, -1)` to return to the idle budget (G4).
 - NFR-3 Idle: the main thread blocks in `GetMessage`. No timers, polling or background threads while idle.
 - NFR-4 No admin rights needed. Runs `asInvoker`.

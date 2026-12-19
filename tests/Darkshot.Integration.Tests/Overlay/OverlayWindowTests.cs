@@ -40,20 +40,14 @@ public sealed class OverlayWindowTests
     }
 
     [Test]
-    public void Escape_Twice_ClearsThenCloses()
+    public void Escape_WithSelection_ClosesAtOnce()
     {
         Send(PInvoke.WM_LBUTTONDOWN, 0, Coords(10, 10));
         Send(PInvoke.WM_LBUTTONUP, 0, Coords(50, 50));
 
         Send(PInvoke.WM_KEYDOWN, VkEscape, 0);
-        var afterFirst = _finished.Count;
-        Send(PInvoke.WM_KEYDOWN, VkEscape, 0);
 
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(afterFirst, Is.Zero, "first Esc only clears the selection");
-            Assert.That(_finished, Is.EqualTo(new[] { (OverlayAction.Close, (Rectangle?)null) }));
-        }
+        Assert.That(_finished.Single().Action, Is.EqualTo(OverlayAction.Close));
     }
 
     [Test]

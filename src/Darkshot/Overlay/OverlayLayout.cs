@@ -76,6 +76,15 @@ internal static class OverlayLayout
         }
     }
 
+    public const int MinBrushDiameter = 4;
+
+    // The brush circle's paint area: the stroke's diameter around the cursor, plus its 1 px outline on each side.
+    public static Rectangle Brush(Point cursor, float strokeWidth)
+    {
+        var radius = (Math.Max(MinBrushDiameter, (int)MathF.Round(strokeWidth)) / 2) + 2;
+        return new Rectangle(cursor.X - radius, cursor.Y - radius, (radius * 2) + 1, (radius * 2) + 1);
+    }
+
     public static Rectangle SelectionChrome(Rectangle selection, OverlayMetrics metrics)
     {
         var overhang = (metrics.HandleSize / 2) + 2;

@@ -76,7 +76,7 @@ internal sealed class OverlayState(Rectangle bounds, int handleTolerance)
                 Mode = OverlayMode.Creating;
                 Selection = new Rectangle(point, Size.Empty);
                 break;
-            case SelectionHandle.Inside:
+            case SelectionHandle.Inside or SelectionHandle.Border:
                 Mode = OverlayMode.Moving;
                 _start = Selection!.Value;
                 break;
@@ -132,7 +132,7 @@ internal sealed class OverlayState(Rectangle bounds, int handleTolerance)
     public OverlayAction DoubleClick(Point point) =>
         Selection is { } selection && selection.Contains(point) ? OverlayAction.Copy : OverlayAction.None;
 
-    // Right-click behaves like Esc: first clears the selection, then closes.
+    // Right-click: first clears the selection, then closes.
     public OverlayAction Cancel()
     {
         if (Selection is null)
@@ -147,9 +147,10 @@ internal sealed class OverlayState(Rectangle bounds, int handleTolerance)
 
     public OverlayAction KeyDown(OverlayKey key, bool shift, bool ctrl = false)
     {
+        // One Esc closes, selection or not, as in Lightshot.
         if (key == OverlayKey.Escape)
         {
-            return Cancel();
+            return OverlayAction.Close;
         }
 
         if (Selection is not { } selection || Mode != OverlayMode.Selected)

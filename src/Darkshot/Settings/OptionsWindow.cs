@@ -100,8 +100,7 @@ internal sealed unsafe class OptionsWindow : IDisposable
             y += row;
         }
 
-        Hint("Click a box and press the keys. Untick to turn a hotkey off.", x, y, field + gap + browse);
-        y += row + 6;
+        y += 6;
 
         Section("Saving", y);
         y += row;

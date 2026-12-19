@@ -8,7 +8,9 @@ internal static class ShapeGeometry
     // tan(22.5°): below this ratio a drag snaps to the axis, above it to the diagonal.
     private const float AxisSnap = 0.4142f;
 
-    public static float StrokeWidth(Shape shape) => shape.Tool == Tool.Marker ? shape.Width * 4f : shape.Width;
+    public static float StrokeWidth(Shape shape) => StrokeWidth(shape.Tool, shape.Width);
+
+    public static float StrokeWidth(Tool tool, int width) => tool == Tool.Marker ? width * 4f : width;
 
     public static float Opacity(Shape shape) => shape.Tool == Tool.Marker ? MarkerAlpha : 1f;
 

@@ -24,6 +24,8 @@ internal sealed unsafe class OverlayRenderer : IDisposable
     private readonly OverlayMetrics _metrics;
     private readonly HBRUSH _accent;
     private readonly HBRUSH _panel;
+    private readonly HPEN _brushOutline;
+    private readonly HPEN _brushRing;
     private readonly HBRUSH _grid;
     private readonly HBRUSH _active;
     private readonly HBRUSH _hover;
@@ -39,6 +41,8 @@ internal sealed unsafe class OverlayRenderer : IDisposable
         _metrics = metrics;
         _accent = PInvoke.CreateSolidBrush(new COLORREF(Accent));
         _panel = PInvoke.CreateSolidBrush(new COLORREF(Panel));
+        _brushOutline = PInvoke.CreatePen(PEN_STYLE.PS_SOLID, 3, new COLORREF(Panel));
+        _brushRing = PInvoke.CreatePen(PEN_STYLE.PS_SOLID, 1, new COLORREF(0x00FFFFFF));
         _grid = PInvoke.CreateSolidBrush(new COLORREF(Grid));
         _active = PInvoke.CreateSolidBrush(new COLORREF(Active));
         _hover = PInvoke.CreateSolidBrush(new COLORREF(Hover));
@@ -73,33 +77,39 @@ internal sealed unsafe class OverlayRenderer : IDisposable
         var state = session.State;
         PInvoke.BitBlt(dc, clip.X, clip.Y, clip.Width, clip.Height, _capture.DimmedDc, clip.X, clip.Y, ROP_CODE.SRCCOPY);
 
-        if (frame.Selection is { } selection)
+        if (frame.Selection is { } selection && Rectangle.Intersect(selection, clip) is { IsEmpty: false } visible)
         {
-            var visible = Rectangle.Intersect(selection, clip);
-            if (!visible.IsEmpty)
-            {
-                PInvoke.BitBlt(dc, visible.X, visible.Y, visible.Width, visible.Height, _capture.OriginalDc, visible.X, visible.Y, ROP_CODE.SRCCOPY);
-                if (!bits.IsEmpty)
-                {
-                    PInvoke.GdiFlush(); // the blits must land before the rasterizer writes over them
-                    var canvas = new Canvas(bits, clip.Width, clip.Height, stride, clip.Location, visible);
-                    foreach (var shape in session.Editor.All)
-                    {
-                        Rasterizer.Draw(canvas, shape);
-                    }
-                }
-            }
+            PInvoke.BitBlt(dc, visible.X, visible.Y, visible.Width, visible.Height, _capture.OriginalDc, visible.X, visible.Y, ROP_CODE.SRCCOPY);
+        }
 
-            PaintBorder(dc, selection);
+        // Over the dim too, as in Lightshot: what is drawn stays visible; only the part inside the selection is copied.
+        if (!bits.IsEmpty && session.Editor.All.Any())
+        {
+            PInvoke.GdiFlush(); // the blits must land before the rasterizer writes over them
+            var canvas = new Canvas(bits, clip.Width, clip.Height, stride, clip.Location, clip);
+            foreach (var shape in session.Editor.All)
+            {
+                Rasterizer.Draw(canvas, shape);
+            }
+        }
+
+        if (frame.Selection is { } framed)
+        {
+            PaintBorder(dc, framed);
             if (state.Mode != OverlayMode.Creating)
             {
-                PaintHandles(dc, selection);
+                PaintHandles(dc, framed);
             }
 
             if (session.Editor.Caret is { } caret)
             {
-                Fill(dc, Rectangle.Intersect(caret, selection), _accent);
+                Fill(dc, caret, _accent);
             }
+        }
+
+        if (frame.Brush is { } brush)
+        {
+            PaintBrush(dc, brush);
         }
 
         if (frame is { Label: { } label, LabelText: { } text })
@@ -181,6 +191,8 @@ internal sealed unsafe class OverlayRenderer : IDisposable
         PInvoke.DeleteObject(new HGDIOBJ(_font.Value));
         PInvoke.DeleteObject(new HGDIOBJ(_accent.Value));
         PInvoke.DeleteObject(new HGDIOBJ(_panel.Value));
+        PInvoke.DeleteObject(new HGDIOBJ(_brushOutline.Value));
+        PInvoke.DeleteObject(new HGDIOBJ(_brushRing.Value));
         PInvoke.DeleteObject(new HGDIOBJ(_grid.Value));
         PInvoke.DeleteObject(new HGDIOBJ(_active.Value));
         PInvoke.DeleteObject(new HGDIOBJ(_hover.Value));
@@ -214,6 +226,19 @@ internal sealed unsafe class OverlayRenderer : IDisposable
         {
             Fill(dc, dash, _accent);
         }
+    }
+
+    // White ring with a dark outline, like the crosshair, so it shows on any background.
+    private void PaintBrush(HDC dc, Rectangle area)
+    {
+        var ring = Rectangle.Inflate(area, -2, -2);
+        var previousBrush = PInvoke.SelectObject(dc, PInvoke.GetStockObject(GET_STOCK_OBJECT_FLAGS.NULL_BRUSH));
+        var previousPen = PInvoke.SelectObject(dc, new HGDIOBJ(_brushOutline.Value));
+        PInvoke.Ellipse(dc, ring.Left, ring.Top, ring.Right, ring.Bottom);
+        PInvoke.SelectObject(dc, new HGDIOBJ(_brushRing.Value));
+        PInvoke.Ellipse(dc, ring.Left, ring.Top, ring.Right, ring.Bottom);
+        PInvoke.SelectObject(dc, previousPen);
+        PInvoke.SelectObject(dc, previousBrush);
     }
 
     private void PaintHandles(HDC dc, Rectangle selection)

@@ -1,13 +1,12 @@
-using System.Drawing;
 using Darkshot.Annotations;
 using Darkshot.Capture;
 using Darkshot.Native;
 using Darkshot.Output;
+using System.Drawing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
 using Windows.Win32.UI.Controls;
-using Windows.Win32.UI.Input.KeyboardAndMouse;
 using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Darkshot.Overlay;
@@ -21,6 +20,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
     private const ushort VkControl = 0x11;
     private const uint HitClient = 1;
     private const nuint WidthReadoutTimer = 1;
+    private const int ComplexRegion = 3;
+    private const int MaxRegionBytes = 1024; // header + ~60 rectangles
     private const uint WidthReadoutMs = 1000;
     private const int WheelDelta = 120;
 
@@ -222,6 +223,11 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
         Finish(result.Action);
         Refresh();
+        if (result.Action == OverlayAction.None)
+        {
+            // WM_PAINT waits until no input is queued, so during a fast drag the picture would trail the mouse.
+            PInvoke.UpdateWindow(_window.Handle);
+        }
     }
 
     private PCWSTR CursorAt(Point point)
@@ -243,7 +249,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
         return _state.HandleAt(point) switch
         {
-            SelectionHandle.Inside => PInvoke.IDC_SIZEALL,
+            SelectionHandle.Inside or SelectionHandle.Border => PInvoke.IDC_SIZEALL,
             SelectionHandle.TopLeft or SelectionHandle.BottomRight => PInvoke.IDC_SIZENWSE,
             SelectionHandle.TopRight or SelectionHandle.BottomLeft => PInvoke.IDC_SIZENESW,
             SelectionHandle.Top or SelectionHandle.Bottom => PInvoke.IDC_SIZENS,
@@ -296,10 +302,51 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
     private void Paint()
     {
+        var region = PInvoke.CreateRectRgn(0, 0, 0, 0);
+        var parts = (int)PInvoke.GetUpdateRgn(_window.Handle, region, false) == ComplexRegion ? RegionRects(region) : null;
+        PInvoke.DeleteObject(new HGDIOBJ(region.Value));
+
         PAINTSTRUCT paint;
         var dc = PInvoke.BeginPaint(_window.Handle, &paint);
-        var target = paint.rcPaint;
-        var clip = Rectangle.FromLTRB(target.left, target.top, target.right, target.bottom);
+        var bounds = paint.rcPaint;
+        foreach (var clip in parts ?? [Rectangle.FromLTRB(bounds.left, bounds.top, bounds.right, bounds.bottom)])
+        {
+            PaintArea(dc, clip);
+        }
+
+        PInvoke.EndPaint(_window.Handle, &paint);
+    }
+
+    // The update region's own rectangles: a moved selection's old and new strips are far apart, and painting their
+    // bounding box would repaint the whole selection. Too many pieces cost more than the box.
+    private static Rectangle[]? RegionRects(HRGN region)
+    {
+        var size = PInvoke.GetRegionData(region, 0, null);
+        if (size is 0 or > MaxRegionBytes)
+        {
+            return null;
+        }
+
+        var data = stackalloc byte[MaxRegionBytes];
+        if (PInvoke.GetRegionData(region, size, (RGNDATA*)data) == 0)
+        {
+            return null;
+        }
+
+        var header = (RGNDATAHEADER*)data;
+        var rects = (RECT*)(data + header->dwSize);
+        var result = new Rectangle[header->nCount];
+        for (var i = 0; i < result.Length; i++)
+        {
+            result[i] = Rectangle.FromLTRB(rects[i].left, rects[i].top, rects[i].right, rects[i].bottom);
+        }
+
+        return result;
+    }
+
+    private void PaintArea(HDC dc, Rectangle clip)
+    {
+        var target = new RECT { left = clip.Left, top = clip.Top, right = clip.Right, bottom = clip.Bottom };
         HDC buffer;
         // Top-down DIB so the rasterizer can write the buffer's pixels directly.
         var bufferedPaint = PInvoke.BeginBufferedPaint(dc, &target, BP_BUFFERFORMAT.BPBF_TOPDOWNDIB, null, &buffer);
@@ -317,7 +364,5 @@ internal sealed unsafe class OverlayWindow : IDisposable
             _renderer.Paint(buffer, pixels, stride, clip, _session, _frame);
             PInvoke.EndBufferedPaint(bufferedPaint, true);
         }
-
-        PInvoke.EndPaint(_window.Handle, &paint);
     }
 }

@@ -95,7 +95,7 @@ public sealed class OverlayRendererTests
     }
 
     [Test]
-    public void Paint_Annotation_DrawnInsideSelectionClippedOutside()
+    public void Paint_Annotation_DrawnOverTheDimToo()
     {
         var state = Selected_();
         var editor = NewEditor();
@@ -110,7 +110,7 @@ public sealed class OverlayRendererTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(Rgb(200, 140), Is.EqualTo(0xFF3B30u), "on the line inside the selection");
-            Assert.That(Rgb(330, 140), Is.EqualTo(0x645032u), "the part outside the selection is not painted");
+            Assert.That(Rgb(330, 140), Is.EqualTo(0xFF3B30u), "stays visible over the dim, as in Lightshot");
         }
     }
 

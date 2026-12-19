@@ -22,7 +22,9 @@ CreateCompatibleDC
 CreateDIBSection
 CreateFont
 CreateIconIndirect
+CreatePen
 CreatePopupMenu
+CreateRectRgn
 CreateSolidBrush
 CreateStreamOnHGlobal
 CreateWindowEx
@@ -39,6 +41,7 @@ DLG_BUTTON_CHECK_STATE
 DrawIconEx
 DrawText
 DwmGetWindowAttribute
+Ellipse
 EmptyClipboard
 EnableWindow
 EndBufferedPaint
@@ -64,12 +67,15 @@ GetKeyState
 GetMessage
 GetModuleHandle
 GetMonitorInfo
+GetRegionData
 GetSaveFileName
+GetStockObject
 GetSysColor
 GetSysColorBrush
 GetSystemMetrics
 GetSystemMetricsForDpi
 GetTextExtentPoint32W
+GetUpdateRgn
 GetWindowLongPtr
 GetWindowRect
 GetWindowText

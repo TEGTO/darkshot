@@ -16,7 +16,8 @@ internal sealed record OverlayFrame(
     Tool? ActiveTool = null,
     uint Color = 0,
     string? TooltipText = null,
-    Rectangle? Tooltip = null)
+    Rectangle? Tooltip = null,
+    Rectangle? Brush = null)
 {
     public static OverlayFrame Empty { get; } = new(null, null, null, null, null);
 
@@ -51,24 +52,57 @@ internal sealed record OverlayFrame(
             session.Editor.Tool,
             session.Editor.Style.Color,
             tooltipText,
-            tooltip);
+            tooltip,
+            BrushFor(session));
     }
 
-    public IEnumerable<Rectangle> Areas()
+    public IEnumerable<Rectangle> Areas() => new[] { SelectionChrome }.OfType<Rectangle>().Concat(Floating());
+
+    // Old areas must be repainted to erase stale chrome, new areas to draw it. When only the brush circle moved (every
+    // mouse move with a tool) just its two spots are repainted.
+    public static IEnumerable<Rectangle> DirtyRects(OverlayFrame previous, OverlayFrame next)
     {
-        Rectangle?[] areas = [SelectionChrome, Label, Loupe, Toolbars?.Vertical, Toolbars?.Horizontal, Tooltip];
-        foreach (var area in areas)
+        if (previous == next)
         {
-            if (area is { } value)
-            {
-                yield return value;
-            }
+            return [];
         }
+
+        return previous with { Brush = null } == next with { Brush = null }
+            ? new[] { previous.Brush, next.Brush }.OfType<Rectangle>()
+            : previous.Floating().Concat(next.Floating()).Concat(SelectionChanges(previous, next));
     }
 
-    // Old areas must be repainted to erase stale chrome, new areas to draw it.
-    public static IEnumerable<Rectangle> DirtyRects(OverlayFrame previous, OverlayFrame next) =>
-        previous == next ? [] : previous.Areas().Concat(next.Areas());
+    private IEnumerable<Rectangle> Floating() =>
+        new[] { Label, Loupe, Toolbars?.Vertical, Toolbars?.Horizontal, Tooltip, Brush }.OfType<Rectangle>();
+
+    // A moved or resized selection only changes between its old and new outlines (the image and the annotations
+    // underneath stay put), so a drag repaints thin strips instead of the whole selection every mouse move.
+    private static IEnumerable<Rectangle> SelectionChanges(OverlayFrame previous, OverlayFrame next)
+    {
+        if (previous is not { Selection: { } before, SelectionChrome: { } oldChrome }
+            || next is not { Selection: { } after, SelectionChrome: { } newChrome })
+        {
+            return new[] { previous.SelectionChrome, next.SelectionChrome }.OfType<Rectangle>();
+        }
+
+        return SelectionGeometry.Subtract(before, after)
+            .Concat(SelectionGeometry.Subtract(after, before))
+            .Concat(Outline(oldChrome, before))
+            .Concat(Outline(newChrome, after));
+    }
+
+    // The border and handles: the chrome minus the selection's middle, which they reach into as far as they overhang.
+    private static IEnumerable<Rectangle> Outline(Rectangle chrome, Rectangle selection)
+    {
+        var overhang = selection.Left - chrome.Left;
+        return SelectionGeometry.Subtract(chrome, Rectangle.Inflate(selection, -overhang, -overhang));
+    }
+
+    // Lightshot-style: a circle the size of the stroke follows the cursor wherever a click would draw.
+    private static Rectangle? BrushFor(OverlaySession session) =>
+        session.Editor.Tool is { } tool and not Tool.Text && (session.Editor.IsDrawing || session.IsDrawingArea(session.State.Cursor))
+            ? OverlayLayout.Brush(session.State.Cursor, ShapeGeometry.StrokeWidth(tool, session.Editor.Style.Width))
+            : null;
 
     private static Rectangle? LoupeFor(OverlayState state, OverlayMetrics metrics, Func<Point, Rectangle> monitorAt) =>
         OverlayLayout.Loupe(state.Cursor, monitorAt(state.Cursor), metrics.LoupeSize, metrics.Gap * 3);
