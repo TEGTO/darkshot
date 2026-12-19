@@ -12,13 +12,8 @@ internal sealed record OptionsErrors(IReadOnlyDictionary<AppCommand, string> Hot
 // What the Options dialog accepts. Pure, so every rule is unit tested; registering with Windows happens after.
 internal static class OptionsRules
 {
-    private const uint PrintScreenKey = 0x2C;
-
-    // The keys Hotkey can name: PrintScreen, 0–9, A–Z, F1–F24.
     public static Hotkey? FromKeyPress(uint virtualKey, HotkeyModifiers modifiers) =>
-        virtualKey is PrintScreenKey or (>= '0' and <= '9') or (>= 'A' and <= 'Z') or (>= 0x70 and <= 0x87)
-            ? new Hotkey(modifiers, virtualKey)
-            : null;
+        Hotkey.CanName(virtualKey) ? new Hotkey(modifiers, virtualKey) : null;
 
     public static IReadOnlyList<int> LoupeZooms { get; } = [4, 6, 8, 12, 16];
 
@@ -66,9 +61,9 @@ internal static class OptionsRules
         return new OptionsErrors(errors, form);
     }
 
-    // A bare letter or digit would be taken from every app the user types in.
+    // A bare letter, digit, arrow or Delete would be taken from every app the user types in.
     private static string? Problem(Hotkey hotkey) =>
-        hotkey.VirtualKey is (>= '0' and <= '9') or (>= 'A' and <= 'Z')
+        hotkey.VirtualKey is (>= '0' and <= '9') or (>= 'A' and <= 'Z') or (>= 0x25 and <= 0x28) or 0x2E
         && (hotkey.Modifiers & (HotkeyModifiers.Control | HotkeyModifiers.Alt | HotkeyModifiers.Win)) == 0
             ? "Add Ctrl, Alt or Win"
             : null;

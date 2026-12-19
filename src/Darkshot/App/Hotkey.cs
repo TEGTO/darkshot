@@ -25,7 +25,42 @@ internal readonly record struct Hotkey(HotkeyModifiers Modifiers, uint VirtualKe
         (HotkeyModifiers.Win, "Win"),
     ];
 
+    // Words, not symbols, for the numpad operators: '+' separates the parts of a hotkey.
+    private static readonly Dictionary<uint, string> NamedKeys = new()
+    {
+        [PrintScreenKey] = "PrintScreen",
+        [0x0C] = "Clear",
+        [0x21] = "PageUp",
+        [0x22] = "PageDown",
+        [0x23] = "End",
+        [0x24] = "Home",
+        [0x25] = "Left",
+        [0x26] = "Up",
+        [0x27] = "Right",
+        [0x28] = "Down",
+        [0x2D] = "Insert",
+        [0x2E] = "Delete",
+        [0x60] = "Num0",
+        [0x61] = "Num1",
+        [0x62] = "Num2",
+        [0x63] = "Num3",
+        [0x64] = "Num4",
+        [0x65] = "Num5",
+        [0x66] = "Num6",
+        [0x67] = "Num7",
+        [0x68] = "Num8",
+        [0x69] = "Num9",
+        [0x6A] = "NumMultiply",
+        [0x6B] = "NumAdd",
+        [0x6D] = "NumSubtract",
+        [0x6E] = "NumDecimal",
+        [0x6F] = "NumDivide",
+    };
+
     public static Hotkey PrintScreen(HotkeyModifiers modifiers = HotkeyModifiers.None) => new(modifiers, PrintScreenKey);
+
+    public static bool CanName(uint key) =>
+        NamedKeys.ContainsKey(key) || key is (>= '0' and <= '9') or (>= 'A' and <= 'Z') or (>= 0x70 and <= 0x87);
 
     public static bool TryParse(string? text, [NotNullWhen(true)] out Hotkey? hotkey)
     {
@@ -66,12 +101,8 @@ internal readonly record struct Hotkey(HotkeyModifiers Modifiers, uint VirtualKe
 
     private static bool TryParseKey(string name, out uint key)
     {
-        key = 0;
-        if (name.Equals("PrintScreen", StringComparison.OrdinalIgnoreCase))
-        {
-            key = PrintScreenKey;
-        }
-        else if (name.Length == 1 && char.IsAsciiLetterOrDigit(name[0]))
+        key = NamedKeys.FirstOrDefault(k => k.Value.Equals(name, StringComparison.OrdinalIgnoreCase)).Key;
+        if (name.Length == 1 && char.IsAsciiLetterOrDigit(name[0]))
         {
             key = char.ToUpperInvariant(name[0]);
         }
@@ -85,7 +116,7 @@ internal readonly record struct Hotkey(HotkeyModifiers Modifiers, uint VirtualKe
 
     private static string KeyName(uint key) => key switch
     {
-        PrintScreenKey => "PrintScreen",
+        _ when NamedKeys.TryGetValue(key, out var name) => name,
         >= 0x70 and <= 0x87 => $"F{key - 0x70 + 1}",
         _ => ((char)key).ToString(),
     };

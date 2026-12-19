@@ -9,6 +9,10 @@ public sealed class OptionsRulesTests
     private const string Pattern = AppSettings.DefaultFileNamePattern;
 
     [TestCase(0x2Cu)]
+    [TestCase(0x24u)]
+    [TestCase(0x0Cu)] // numpad 5 without NumLock
+    [TestCase(0x60u)]
+    [TestCase(0x6Fu)]
     [TestCase((uint)'7')]
     [TestCase((uint)'K')]
     [TestCase(0x70u)]
@@ -20,6 +24,7 @@ public sealed class OptionsRulesTests
 
     [TestCase(0x10u)] // Shift alone
     [TestCase(0x20u)] // Space
+    [TestCase(0x6Cu)] // separator, on no common keyboard
     [TestCase(0x88u)] // past F24
     public void FromKeyPress_OtherKey_ReturnsNull(uint key)
     {
@@ -60,10 +65,22 @@ public sealed class OptionsRulesTests
         Assert.That(errors.Hotkeys.ContainsKey(AppCommand.CaptureRegion), Is.EqualTo(refused));
     }
 
-    [Test]
-    public void Validate_FunctionKeyAlone_IsAllowed()
+    [TestCase(0x25u)]
+    [TestCase(0x28u)]
+    [TestCase(0x2Eu)]
+    public void Validate_ArrowOrDeleteAlone_IsRefused(uint key)
     {
-        var errors = OptionsRules.Validate(new Dictionary<AppCommand, Hotkey> { [AppCommand.CaptureRegion] = new(HotkeyModifiers.None, 0x78) }, Folder, Pattern);
+        var errors = OptionsRules.Validate(new Dictionary<AppCommand, Hotkey> { [AppCommand.CaptureRegion] = new(HotkeyModifiers.None, key) }, Folder, Pattern);
+
+        Assert.That(errors.Hotkeys.ContainsKey(AppCommand.CaptureRegion), Is.True);
+    }
+
+    [TestCase(0x78u)] // F9
+    [TestCase(0x24u)] // Home
+    [TestCase(0x67u)] // Num7
+    public void Validate_FunctionHomeOrNumpadKeyAlone_IsAllowed(uint key)
+    {
+        var errors = OptionsRules.Validate(new Dictionary<AppCommand, Hotkey> { [AppCommand.CaptureRegion] = new(HotkeyModifiers.None, key) }, Folder, Pattern);
 
         Assert.That(errors.Any, Is.False);
     }
