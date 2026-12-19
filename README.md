@@ -53,6 +53,21 @@ Change hotkeys and other settings via right-click on the tray icon → **Options
 - On Windows 11, if PrintScreen opens the Snipping Tool, turn off Settings → Accessibility → Keyboard → **Use the Print Screen key to open Snipping Tool**.
 - A hotkey goes to whichever app starts first. If one is taken, Darkshot tells you so you can change it in Options.
 
+## Compared with Lightshot
+
+Idle in the tray, 30 s after start:
+
+| | Darkshot 1.0.0 | Lightshot 5.5.0.7 |
+|---|---|---|
+| Private memory | 3.6 MB | 28.6 MB |
+| Working set | 12.9 MB | 31.8 MB |
+| Threads | 3 | 9 |
+| Handles | 173 | 249 |
+| Idle CPU | 0 | 0 |
+| Installed app size | 1.9 MB | 4.0 MB |
+
+<sub>For illustration only: a single run on one machine (Windows 11), without proper benchmarking. Both apps are light, and the difference has no noticeable impact on everyday use.</sub>
+
 ## Build it yourself
 
 ### Prerequisites
