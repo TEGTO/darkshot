@@ -74,6 +74,20 @@ internal static class Rasterizer
                 Capsule(mask, points[0], shaftEnd, radius);
                 Polygon(mask, head);
                 break;
+            case Tool.FilledRectangle when points.Count > 2:
+                Polygon(mask, [.. points]); // the corners themselves (toolbar marks), convex
+                break;
+            case Tool.FilledRectangle:
+                PointF p = points[0], q = points[^1];
+                Polygon(mask, [p, new(q.X, p.Y), q, new(p.X, q.Y)]);
+                break;
+            case Tool.Ellipse:
+                Polyline(mask, ShapeGeometry.EllipsePoints(points[0], points[^1]), radius);
+                break;
+            case Tool.Triangle:
+                var corners = ShapeGeometry.TriangleCorners(points[0], points[^1]);
+                Polyline(mask, [.. corners, corners[0]], radius);
+                break;
             case Tool.Rectangle:
                 PointF a = points[0], c = points[^1], b = new(c.X, a.Y), d = new(a.X, c.Y);
                 Capsule(mask, a, b, radius);
@@ -82,13 +96,17 @@ internal static class Rasterizer
                 Capsule(mask, d, a, radius);
                 break;
             default:
-                // Pen, Marker and Line are polylines; a single point (a click) is a dot.
-                for (var i = 0; i < points.Count; i++)
-                {
-                    Capsule(mask, points[Math.Max(i - 1, 0)], points[i], radius);
-                }
-
+                // Pen, Marker, Eraser and Line are polylines; a single point (a click) is a dot.
+                Polyline(mask, points, radius);
                 break;
+        }
+    }
+
+    private static void Polyline(Mask mask, IReadOnlyList<PointF> points, float radius)
+    {
+        for (var i = 0; i < points.Count; i++)
+        {
+            Capsule(mask, points[Math.Max(i - 1, 0)], points[i], radius);
         }
     }
 

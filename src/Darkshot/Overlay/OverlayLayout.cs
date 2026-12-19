@@ -76,6 +76,14 @@ internal static class OverlayLayout
         }
     }
 
+    // Under the anchor, centred, or above it at the bottom of the monitor.
+    public static Rectangle Below(Rectangle anchor, Size size, Rectangle monitor, int gap)
+    {
+        var y = anchor.Bottom + gap + size.Height > monitor.Bottom ? anchor.Top - gap - size.Height : anchor.Bottom + gap;
+        var x = Math.Clamp(anchor.Left + ((anchor.Width - size.Width) / 2), monitor.Left, Math.Max(monitor.Left, monitor.Right - size.Width));
+        return new Rectangle(x, y, size.Width, size.Height);
+    }
+
     public const int MinBrushDiameter = 4;
 
     // The brush circle's paint area: the stroke's diameter around the cursor, plus its 1 px outline on each side.

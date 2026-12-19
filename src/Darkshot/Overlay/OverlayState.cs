@@ -26,6 +26,8 @@ internal enum OverlayKey
     M,
     T,
     E,
+    F,
+    O,
     Backspace,
     Left,
     Up,

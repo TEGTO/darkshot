@@ -4,12 +4,38 @@ using Darkshot.Annotations;
 namespace Darkshot.Overlay;
 
 // Dirty is the annotation area to repaint; chrome (selection, toolbars, labels) is diffed through OverlayFrame.
-internal readonly record struct SessionResult(OverlayAction Action = OverlayAction.None, Rectangle? Dirty = null, bool PickColor = false);
+// StartHold asks the window for the press-and-hold timer that opens a group's flyout (HoldElapsed).
+internal readonly record struct SessionResult(OverlayAction Action = OverlayAction.None, Rectangle? Dirty = null, bool PickColor = false, bool StartHold = false);
 
 // Decides whether input goes to the toolbars, the annotation editor or the selection. Free of Win32.
 internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor, OverlayMetrics metrics, Func<Point, Rectangle> monitorAt)
 {
+    // The tool each group button stands for: the last one picked from it.
+    private readonly Dictionary<ToolbarButton, Tool> _chosen = [];
+    private ToolbarButton? _holding;
+
     public OverlayState State { get; } = state;
+
+    // The group whose flyout is open.
+    public ToolbarButton? Flyout { get; private set; }
+
+    public Rectangle? FlyoutArea => Flyout is { } group && Toolbars is { } bars && State.Selection is { } selection
+        ? bars.FlyoutFor(group, selection, monitorAt(bars.Area(group).Location), metrics.Gap)
+        : null;
+
+    public Tool? FlyoutHovered => FlyoutAt(State.Cursor);
+
+    // The active tool if the group holds it, else the last one picked from it, else its first.
+    public Tool Shown(ToolbarButton button)
+    {
+        var tools = Toolbars.ToolsOf(button);
+        if (Editor.Tool is { } active && tools.Contains(active))
+        {
+            return active;
+        }
+
+        return _chosen.TryGetValue(button, out var tool) ? tool : tools[0];
+    }
 
     public AnnotationEditor Editor { get; } = editor;
 
@@ -27,10 +53,22 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
     // selection); strokes may run outside the selection, and only the part inside it is copied.
     public bool IsDrawingArea(Point point) =>
         Editor.Tool is not null && State.Mode == OverlayMode.Selected && State.HandleAt(point) is SelectionHandle.Inside or SelectionHandle.None
-        && Toolbars?.Contains(point) != true;
+        && Toolbars?.Contains(point) != true && FlyoutArea?.Contains(point) != true;
+
+    public bool OnChrome(Point point) => Toolbars?.Contains(point) == true || FlyoutArea?.Contains(point) == true;
 
     public SessionResult MouseDown(Point point)
     {
+        if (Flyout is not null)
+        {
+            if (FlyoutAt(point) is { } picked)
+            {
+                return Pick(picked);
+            }
+
+            Flyout = null; // a click anywhere else just closes it, then does what it would have done
+        }
+
         if (Toolbars?.HitTest(point) is { } button)
         {
             return Press(button);
@@ -56,6 +94,12 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
 
     public SessionResult MouseUp(Point point, bool shift)
     {
+        _holding = null; // released before the hold timer: it was a plain click
+        if (Flyout is not null && FlyoutAt(point) is { } picked)
+        {
+            return Pick(picked); // held open, dragged onto a tool, released: Photoshop's gesture
+        }
+
         if (Editor.IsDrawing || Editor.IsDraggingText)
         {
             var dragged = Editor.Drag(point, shift);
@@ -128,19 +172,39 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
 
         if (!ctrl && ToolFor(key) is { } tool && State.Mode == OverlayMode.Selected)
         {
-            return Press(Toolbars.ButtonOf(tool));
+            // A key pressed again goes back to moving the selection.
+            return Editor.Tool == tool ? new SessionResult(Dirty: Deselect()) : Pick(tool);
         }
 
         return Finish(State.KeyDown(key, shift, ctrl));
     }
 
+    public SessionResult HoldElapsed()
+    {
+        Flyout = _holding ?? Flyout;
+        _holding = null;
+        return default;
+    }
+
+    // A single tool toggles; a group picks the tool it stands for, and opens its flyout if held or already active.
     private SessionResult Press(ToolbarButton button)
     {
-        if (Toolbars.ToolOf(button) is { } tool)
+        if (Toolbars.ToolsOf(button) is { Length: > 0 } tools)
         {
-            var dirty = Editor.CommitText();
-            Editor.Tool = Editor.Tool == tool ? null : tool;
-            return new SessionResult(Dirty: dirty);
+            if (tools.Length == 1)
+            {
+                return Editor.Tool == tools[0] ? new SessionResult(Dirty: Deselect()) : Pick(tools[0]);
+            }
+
+            if (Editor.Tool is { } active && tools.Contains(active))
+            {
+                Flyout = button;
+                return default;
+            }
+
+            var result = Pick(Shown(button));
+            _holding = button;
+            return result with { StartHold = true };
         }
 
         return button switch
@@ -154,6 +218,25 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
         };
     }
 
+    private SessionResult Pick(Tool tool)
+    {
+        var dirty = Editor.CommitText();
+        _chosen[Toolbars.ButtonOf(tool)] = tool;
+        Editor.Tool = tool;
+        Flyout = null;
+        return new SessionResult(Dirty: dirty);
+    }
+
+    private Rectangle? Deselect()
+    {
+        Editor.Tool = null;
+        Flyout = null;
+        return Editor.CommitText();
+    }
+
+    private Tool? FlyoutAt(Point point) =>
+        Flyout is { } group && FlyoutArea is { } area ? Toolbars.FlyoutHit(group, area, point, metrics.ButtonSize) : null;
+
     // Text still being typed belongs in the output.
     private SessionResult Finish(OverlayAction action) =>
         new(action, action is OverlayAction.Copy or OverlayAction.Save or OverlayAction.Pin ? Editor.CommitText() : null);
@@ -164,6 +247,8 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
         OverlayKey.L => Tool.Line,
         OverlayKey.A => Tool.Arrow,
         OverlayKey.R => Tool.Rectangle,
+        OverlayKey.F => Tool.FilledRectangle,
+        OverlayKey.O => Tool.Ellipse,
         OverlayKey.M => Tool.Marker,
         OverlayKey.T => Tool.Text,
         OverlayKey.E => Tool.Eraser,

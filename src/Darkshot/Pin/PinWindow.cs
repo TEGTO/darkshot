@@ -171,18 +171,19 @@ internal sealed unsafe class PinWindow : IDisposable
 
     private static DibSurface RenderButton(PinAction action, int size, uint background)
     {
-        var icon = action switch
+        var area = new Rectangle(0, 0, size, size);
+        var glyphs = action switch
         {
-            PinAction.Edit => ToolbarButton.Pen,
-            PinAction.Copy => ToolbarButton.Copy,
-            PinAction.Save => ToolbarButton.Save,
-            _ => ToolbarButton.Close,
+            PinAction.Edit => ToolbarIcons.For(Tool.Pen, area, IconRgb),
+            PinAction.Copy => ToolbarIcons.For(ToolbarButton.Copy, area, IconRgb),
+            PinAction.Save => ToolbarIcons.For(ToolbarButton.Save, area, IconRgb),
+            _ => ToolbarIcons.For(ToolbarButton.Close, area, IconRgb),
         };
         var surface = new DibSurface(new Size(size, size));
         var pixels = surface.Pixels();
         pixels.Fill(background);
-        var canvas = new Canvas(pixels, size, size, size, Point.Empty, new Rectangle(0, 0, size, size));
-        foreach (var glyph in ToolbarIcons.For(icon, new Rectangle(0, 0, size, size), IconRgb))
+        var canvas = new Canvas(pixels, size, size, size, Point.Empty, area);
+        foreach (var glyph in glyphs)
         {
             Rasterizer.Draw(canvas, glyph);
         }

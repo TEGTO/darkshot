@@ -19,7 +19,7 @@ public sealed class ToolbarsTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(bars.Vertical, Is.EqualTo(new Rectangle(906, 700 - (8 * Button), Button, 8 * Button)));
+            Assert.That(bars.Vertical, Is.EqualTo(new Rectangle(906, 700 - (6 * Button), Button, 6 * Button)));
             Assert.That(bars.Horizontal, Is.EqualTo(new Rectangle(900 - (5 * Button), 706, 5 * Button, Button)));
         }
     }
@@ -69,14 +69,46 @@ public sealed class ToolbarsTests
     }
 
     [Test]
-    public void Buttons_ToolButtons_MapBothWays()
+    public void ToolsOf_EveryToolSitsOnExactlyOneButton()
     {
-        foreach (var tool in Enum.GetValues<Tool>())
+        using (Assert.EnterMultipleScope())
         {
-            Assert.That(Toolbars.ToolOf(Toolbars.ButtonOf(tool)), Is.EqualTo(tool));
-        }
+            foreach (var tool in Enum.GetValues<Tool>())
+            {
+                Assert.That(Toolbars.VerticalButtons.Count(b => Toolbars.ToolsOf(b).Contains(tool)), Is.EqualTo(1), tool.ToString());
+                Assert.That(Toolbars.ToolsOf(Toolbars.ButtonOf(tool)), Does.Contain(tool));
+            }
 
-        Assert.That(Toolbars.ToolOf(ToolbarButton.Copy), Is.Null);
+            Assert.That(Toolbars.ToolsOf(ToolbarButton.Copy), Is.Empty);
+            Assert.That(Toolbars.IsGroup(ToolbarButton.Shapes), Is.True);
+            Assert.That(Toolbars.IsGroup(ToolbarButton.Text), Is.False);
+        }
+    }
+
+    [Test]
+    public void FlyoutFor_GroupButton_RowLevelWithItOutsideTheBar()
+    {
+        var selection = Rectangle.FromLTRB(400, 300, 900, 700);
+        var bars = Toolbars.Place(selection, Monitor, Button, Gap);
+
+        var flyout = bars.FlyoutFor(ToolbarButton.Shapes, selection, Monitor, Gap);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(flyout, Is.EqualTo(new Rectangle(bars.Vertical.Right + Gap, bars.Area(ToolbarButton.Shapes).Y, 4 * Button, Button)));
+            Assert.That(Toolbars.FlyoutHit(ToolbarButton.Shapes, flyout, new Point(flyout.X + (2 * Button) + 1, flyout.Y + 1), Button), Is.EqualTo(Tool.Ellipse));
+        }
+    }
+
+    [Test]
+    public void FlyoutFor_NoRoomRight_FlipsToTheSelectionSide()
+    {
+        var selection = Rectangle.FromLTRB(400, 300, 1840, 700);
+        var bars = Toolbars.Place(selection, Monitor, Button, Gap);
+
+        var flyout = bars.FlyoutFor(ToolbarButton.Lines, selection, Monitor, Gap);
+
+        Assert.That(flyout.Right, Is.EqualTo(bars.Vertical.Left - Gap));
     }
 
     [Test]
@@ -85,7 +117,7 @@ public sealed class ToolbarsTests
         var selection = Rectangle.FromLTRB(400, 300, 900, 700);
         var bars = Toolbars.Place(selection, Monitor, Button, Gap);
 
-        var tip = bars.TooltipFor(ToolbarButton.Arrow, new Size(80, 20), selection, Monitor, Gap);
+        var tip = bars.TooltipFor(ToolbarButton.Lines, new Size(80, 20), selection, Monitor, Gap);
 
         Assert.That(tip.Left, Is.EqualTo(bars.Vertical.Right + Gap));
     }
@@ -96,19 +128,26 @@ public sealed class ToolbarsTests
         var selection = Rectangle.FromLTRB(400, 300, 1870, 700);
         var bars = Toolbars.Place(selection, Monitor, Button, Gap);
 
-        var tip = bars.TooltipFor(ToolbarButton.Pen, new Size(80, 20), selection, Monitor, Gap);
+        var tip = bars.TooltipFor(ToolbarButton.Freehand, new Size(80, 20), selection, Monitor, Gap);
 
         Assert.That(tip.Right, Is.EqualTo(bars.Vertical.Left - Gap));
     }
 
     [Test]
-    public void Icons_EveryButtonButColor_HasGlyphsInsideItsArea()
+    public void Icons_EveryToolAndAction_HasGlyphsInsideItsArea()
     {
         var area = new Rectangle(100, 100, Button, Button);
 
         using (Assert.EnterMultipleScope())
         {
-            foreach (var button in Enum.GetValues<ToolbarButton>().Where(b => b != ToolbarButton.Color))
+            foreach (var tool in Enum.GetValues<Tool>())
+            {
+                var glyphs = ToolbarIcons.For(tool, area, 0xFFFFFF).ToList();
+                Assert.That(glyphs, Is.Not.Empty, tool.ToString());
+                Assert.That(glyphs.SelectMany(g => g.Points).All(p => area.Contains(p)), Is.True, tool.ToString());
+            }
+
+            foreach (var button in Enum.GetValues<ToolbarButton>().Where(b => b > ToolbarButton.Color))
             {
                 var glyphs = ToolbarIcons.For(button, area, 0xFFFFFF).ToList();
                 Assert.That(glyphs, Is.Not.Empty, button.ToString());

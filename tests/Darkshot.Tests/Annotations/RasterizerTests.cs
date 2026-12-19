@@ -151,6 +151,31 @@ public sealed class RasterizerTests
         }
     }
 
+    [Test]
+    public void Draw_FilledRectangle_IsSolidInside()
+    {
+        Draw(Line(Tool.FilledRectangle, width: 1, new PointF(10, 10), new PointF(30, 25)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(At(20, 18), Is.EqualTo(0xFFFF0000));
+            Assert.That(At(35, 18), Is.EqualTo(Background));
+        }
+    }
+
+    [TestCase("Ellipse")]
+    [TestCase("Triangle")]
+    public void Draw_OutlineShape_EmptyInsideStrokedOnTheEdge(string tool)
+    {
+        Draw(Line(Enum.Parse<Tool>(tool), width: 2, new PointF(4, 4), new PointF(36, 36)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(At(20, 26), Is.EqualTo(Background), "hollow");
+            Assert.That(At(20, 36) & 0xFF0000, Is.GreaterThan(0x800000u), "the bottom edge is drawn");
+        }
+    }
+
     private static Shape Line(Tool tool, int width, PointF from, PointF to) => new(tool, Red, width, [from, to]);
 
     private void Draw(Shape shape) =>

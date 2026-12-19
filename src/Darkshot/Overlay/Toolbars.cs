@@ -3,13 +3,12 @@ using Darkshot.Annotations;
 
 namespace Darkshot.Overlay;
 
+// Tool buttons first: Freehand, Lines and Shapes are groups (one button, a flyout with the rest), Photoshop-style.
 internal enum ToolbarButton
 {
-    Pen,
-    Line,
-    Arrow,
-    Rectangle,
-    Marker,
+    Freehand,
+    Lines,
+    Shapes,
     Text,
     Eraser,
     Color,
@@ -24,7 +23,55 @@ internal enum ToolbarButton
 internal sealed record Toolbars(Rectangle Vertical, Rectangle Horizontal, int ButtonSize)
 {
     public static readonly ToolbarButton[] VerticalButtons =
-        [ToolbarButton.Pen, ToolbarButton.Line, ToolbarButton.Arrow, ToolbarButton.Rectangle, ToolbarButton.Marker, ToolbarButton.Text, ToolbarButton.Eraser, ToolbarButton.Color];
+        [ToolbarButton.Freehand, ToolbarButton.Lines, ToolbarButton.Shapes, ToolbarButton.Text, ToolbarButton.Eraser, ToolbarButton.Color];
+
+    // The tools behind a button, in flyout order; the first is the one picked until another is chosen.
+    public static Tool[] ToolsOf(ToolbarButton button) => button switch
+    {
+        ToolbarButton.Freehand => [Tool.Pen, Tool.Marker],
+        ToolbarButton.Lines => [Tool.Line, Tool.Arrow],
+        ToolbarButton.Shapes => [Tool.Rectangle, Tool.FilledRectangle, Tool.Ellipse, Tool.Triangle],
+        ToolbarButton.Text => [Tool.Text],
+        ToolbarButton.Eraser => [Tool.Eraser],
+        _ => [],
+    };
+
+    public static bool IsGroup(ToolbarButton button) => ToolsOf(button).Length > 1;
+
+    public static ToolbarButton ButtonOf(Tool tool) => VerticalButtons.First(b => ToolsOf(b).Contains(tool));
+
+    public static string TooltipOf(Tool tool) => tool switch
+    {
+        Tool.Pen => "Pen (P)",
+        Tool.Marker => "Marker (M)",
+        Tool.Line => "Line (L)",
+        Tool.Arrow => "Arrow (A)",
+        Tool.Rectangle => "Rectangle (R)",
+        Tool.FilledRectangle => "Filled rectangle (F)",
+        Tool.Ellipse => "Ellipse (O)",
+        Tool.Triangle => "Triangle",
+        Tool.Text => "Text (T)",
+        _ => "Eraser (E)",
+    };
+
+    // A row of the group's tools level with its button, on the far side of the bar from the selection; flipped
+    // to the near side when the monitor ends.
+    public Rectangle FlyoutFor(ToolbarButton button, Rectangle selection, Rectangle monitor, int gap)
+    {
+        var area = Area(button);
+        var width = ButtonSize * ToolsOf(button).Length;
+        var outsideRight = Vertical.Left >= selection.Right;
+        var x = outsideRight ? Vertical.Right + gap : Vertical.Left - gap - width;
+        if (x < monitor.Left || x + width > monitor.Right)
+        {
+            x = outsideRight ? Vertical.Left - gap - width : Vertical.Right + gap;
+        }
+
+        return new Rectangle(Math.Clamp(x, monitor.Left, Math.Max(monitor.Left, monitor.Right - width)), area.Y, width, ButtonSize);
+    }
+
+    public static Tool? FlyoutHit(ToolbarButton button, Rectangle flyout, Point point, int buttonSize) =>
+        flyout.Contains(point) ? ToolsOf(button)[(point.X - flyout.X) / buttonSize] : null;
 
     public static readonly ToolbarButton[] HorizontalButtons =
         [ToolbarButton.Undo, ToolbarButton.Pin, ToolbarButton.Copy, ToolbarButton.Save, ToolbarButton.Close];
@@ -66,19 +113,11 @@ internal sealed record Toolbars(Rectangle Vertical, Rectangle Horizontal, int Bu
             button);
     }
 
-    public static Tool? ToolOf(ToolbarButton button) => button <= ToolbarButton.Eraser ? (Tool)(int)button : null;
-
-    public static ToolbarButton ButtonOf(Tool tool) => (ToolbarButton)(int)tool;
-
-    public static string Tooltip(ToolbarButton button) => button switch
+    // Tool buttons describe the tool they currently stand for; a group says how to reach the others.
+    public static string Tooltip(ToolbarButton button, Tool? shown = null) => button switch
     {
-        ToolbarButton.Pen => "Pen (P)",
-        ToolbarButton.Line => "Line (L)",
-        ToolbarButton.Arrow => "Arrow (A)",
-        ToolbarButton.Rectangle => "Rectangle (R)",
-        ToolbarButton.Marker => "Marker (M)",
-        ToolbarButton.Text => "Text (T)",
-        ToolbarButton.Eraser => "Eraser (E)",
+        _ when shown is { } tool && IsGroup(button) => $"{TooltipOf(tool)} · hold for more",
+        _ when shown is { } tool => TooltipOf(tool),
         ToolbarButton.Color => "Color",
         ToolbarButton.Undo => "Undo (Ctrl+Z)",
         ToolbarButton.Pin => "Pin to screen",
@@ -156,30 +195,54 @@ internal static class ToolbarIcons
 {
     private const float Grid = 16;
 
+    public static IEnumerable<Shape> For(Tool tool, Rectangle area, uint color)
+    {
+        var (P, stroke, width) = Pen(area, color);
+        Shape Stroke(params PointF[] points) => stroke(points);
+        return tool switch
+        {
+            Tool.Pen => [Stroke(P(3, 13), P(3, 10.5f), P(11, 2.5f), P(13.5f, 5), P(5.5f, 13), P(3, 13)), Stroke(P(9.5f, 4), P(12, 6.5f))],
+            Tool.Line => [Stroke(P(3, 13), P(13, 3))],
+            Tool.Arrow => [Stroke(P(3, 13), P(13, 3)), Stroke(P(7, 3), P(13, 3), P(13, 9))],
+            Tool.Rectangle => [Stroke(P(2.5f, 4), P(13.5f, 4), P(13.5f, 12), P(2.5f, 12), P(2.5f, 4))],
+            Tool.FilledRectangle => [new Shape(Tool.FilledRectangle, color, width, [P(2, 3.5f), P(14, 12.5f)])],
+            Tool.Ellipse => [new Shape(Tool.Ellipse, color, width, [P(2, 3.5f), P(14, 12.5f)])],
+            Tool.Triangle => [new Shape(Tool.Triangle, color, width, [P(2, 2.5f), P(14, 13)])],
+            Tool.Marker => [new Shape(Tool.Marker, color, width, [P(3, 12), P(13, 12)]), Stroke(P(5, 9), P(11, 3))],
+            Tool.Text => [Stroke(P(3, 3), P(13, 3)), Stroke(P(8, 3), P(8, 13))],
+            _ => [Stroke(P(6, 13), P(2.5f, 9.5f), P(9, 3), P(13.5f, 7.5f), P(8, 13), P(6, 13)), Stroke(P(5, 7), P(9.5f, 11.5f)), Stroke(P(8, 13), P(14, 13))],
+        };
+    }
+
     public static IEnumerable<Shape> For(ToolbarButton button, Rectangle area, uint color)
     {
-        var unit = area.Width * 0.6f / Grid;
-        var originX = area.X + ((area.Width - (Grid * unit)) / 2);
-        var originY = area.Y + ((area.Height - (Grid * unit)) / 2);
-        var width = Math.Max(1, (int)MathF.Round(unit * 1.5f));
-        PointF P(float x, float y) => new(originX + (x * unit), originY + (y * unit));
-        Shape Stroke(params PointF[] points) => new(Tool.Pen, color, width, points);
-
+        var (P, stroke, _) = Pen(area, color);
+        Shape Stroke(params PointF[] points) => stroke(points);
         return button switch
         {
-            ToolbarButton.Pen => [Stroke(P(3, 13), P(3, 10.5f), P(11, 2.5f), P(13.5f, 5), P(5.5f, 13), P(3, 13)), Stroke(P(9.5f, 4), P(12, 6.5f))],
-            ToolbarButton.Line => [Stroke(P(3, 13), P(13, 3))],
-            ToolbarButton.Arrow => [Stroke(P(3, 13), P(13, 3)), Stroke(P(7, 3), P(13, 3), P(13, 9))],
-            ToolbarButton.Rectangle => [Stroke(P(2.5f, 4), P(13.5f, 4), P(13.5f, 12), P(2.5f, 12), P(2.5f, 4))],
-            ToolbarButton.Marker => [new Shape(Tool.Marker, color, width, [P(3, 12), P(13, 12)]), Stroke(P(5, 9), P(11, 3))],
-            ToolbarButton.Text => [Stroke(P(3, 3), P(13, 3)), Stroke(P(8, 3), P(8, 13))],
-            ToolbarButton.Eraser => [Stroke(P(6, 13), P(2.5f, 9.5f), P(9, 3), P(13.5f, 7.5f), P(8, 13), P(6, 13)), Stroke(P(5, 7), P(9.5f, 11.5f)), Stroke(P(8, 13), P(14, 13))],
             ToolbarButton.Undo => [Stroke(P(4, 6), P(10, 6), P(12.5f, 7), P(13.5f, 9.5f), P(12.5f, 12), P(10, 13), P(6, 13)), Stroke(P(7, 3), P(4, 6), P(7, 9))],
             ToolbarButton.Pin => [Stroke(P(5.5f, 2.5f), P(10.5f, 2.5f)), Stroke(P(6.5f, 2.5f), P(6.5f, 7.5f), P(4, 9.5f), P(12, 9.5f), P(9.5f, 7.5f), P(9.5f, 2.5f)), Stroke(P(8, 9.5f), P(8, 14))],
             ToolbarButton.Copy => [Stroke(P(5.5f, 5.5f), P(13, 5.5f), P(13, 13), P(5.5f, 13), P(5.5f, 5.5f)), Stroke(P(3, 10.5f), P(3, 3), P(10.5f, 3))],
             ToolbarButton.Save => [Stroke(P(8, 2), P(8, 10)), Stroke(P(4.5f, 6.5f), P(8, 10), P(11.5f, 6.5f)), Stroke(P(3, 10), P(3, 13.5f), P(13, 13.5f), P(13, 10))],
             ToolbarButton.Close => [Stroke(P(4, 4), P(12, 12)), Stroke(P(12, 4), P(4, 12))],
-            _ => [], // Color is a filled swatch, painted by the renderer
+            _ => [], // tool buttons draw their tool; Color is a filled swatch, painted by the renderer
         };
+    }
+
+    // The small corner triangle that marks a group button, like Photoshop's.
+    public static Shape GroupMark(Rectangle area, uint color)
+    {
+        var size = MathF.Max(3, area.Width / 6f);
+        float right = area.Right - 2, bottom = area.Bottom - 2;
+        return new Shape(Tool.FilledRectangle, color, 1, [new(right, bottom - size), new(right, bottom), new(right - size, bottom)]);
+    }
+
+    private static (Func<float, float, PointF> P, Func<PointF[], Shape> Stroke, int Width) Pen(Rectangle area, uint color)
+    {
+        var unit = area.Width * 0.6f / Grid;
+        var originX = area.X + ((area.Width - (Grid * unit)) / 2);
+        var originY = area.Y + ((area.Height - (Grid * unit)) / 2);
+        var width = Math.Max(1, (int)MathF.Round(unit * 1.5f));
+        return ((x, y) => new PointF(originX + (x * unit), originY + (y * unit)), points => new Shape(Tool.Pen, color, width, points), width);
     }
 }

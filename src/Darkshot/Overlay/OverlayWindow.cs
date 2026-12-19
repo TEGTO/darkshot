@@ -20,6 +20,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
     private const ushort VkControl = 0x11;
     private const uint HitClient = 1;
     private const nuint WidthReadoutTimer = 1;
+    private const nuint HoldTimer = 2;
+    private const uint HoldMs = 300; // press-and-hold on a group button opens its flyout
     private const int ComplexRegion = 3;
     private const int MaxRegionBytes = 1024; // header + ~60 rectangles
     private const uint WidthReadoutMs = 1000;
@@ -40,8 +42,10 @@ internal sealed unsafe class OverlayWindow : IDisposable
         ['A'] = OverlayKey.A,
         ['C'] = OverlayKey.C,
         ['E'] = OverlayKey.E,
+        ['F'] = OverlayKey.F,
         ['L'] = OverlayKey.L,
         ['M'] = OverlayKey.M,
+        ['O'] = OverlayKey.O,
         ['P'] = OverlayKey.P,
         ['R'] = OverlayKey.R,
         ['S'] = OverlayKey.S,
@@ -190,6 +194,10 @@ internal sealed unsafe class OverlayWindow : IDisposable
                 Apply(_session.Wheel((short)((wParam.Value >> 16) & 0xFFFF) / WheelDelta));
                 PInvoke.SetTimer(_window.Handle, WidthReadoutTimer, WidthReadoutMs, null);
                 return 0;
+            case PInvoke.WM_TIMER when wParam.Value == HoldTimer:
+                PInvoke.KillTimer(_window.Handle, HoldTimer);
+                Apply(_session.HoldElapsed());
+                return 0;
             case PInvoke.WM_TIMER when wParam.Value == WidthReadoutTimer:
                 PInvoke.KillTimer(_window.Handle, WidthReadoutTimer);
                 _session.HideWidthReadout();
@@ -217,6 +225,11 @@ internal sealed unsafe class OverlayWindow : IDisposable
             Invalidate(dirty);
         }
 
+        if (result.StartHold)
+        {
+            PInvoke.SetTimer(_window.Handle, HoldTimer, HoldMs, null);
+        }
+
         if (result.PickColor)
         {
             PInvoke.ReleaseCapture(); // the modal dialog gets the button-up
@@ -237,7 +250,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
     private PCWSTR CursorAt(Point point)
     {
-        if (_session.Toolbars?.Contains(point) == true)
+        if (_session.OnChrome(point))
         {
             return PInvoke.IDC_ARROW;
         }

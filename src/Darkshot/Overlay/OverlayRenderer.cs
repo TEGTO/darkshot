@@ -19,6 +19,7 @@ internal sealed unsafe class OverlayRenderer : IDisposable
     private const uint Active = 0x00503A3B;    // #3B3A50, selected tool
     private const uint Hover = 0x0036302E;     // #2E3036
     private const uint AccentRgb = 0x8B5CF6;   // rasterizer colours are 0xRRGGBB
+    private const uint MarkRgb = 0x8A8A96;     // the group corner mark: visible, quieter than the icon
     private const float SelectionOpacity = 0.45f;
     private const uint IconRgb = 0xE6E6EB;
 
@@ -168,13 +169,30 @@ internal sealed unsafe class OverlayRenderer : IDisposable
     {
         Fill(dc, toolbars.Vertical, _panel);
         Fill(dc, toolbars.Horizontal, _panel);
+        var flyout = Flyout(frame);
+        if (flyout is { } row)
+        {
+            Fill(dc, row.Area, _panel);
+            foreach (var (tool, cell) in row.Cells)
+            {
+                if (tool == frame.ActiveTool)
+                {
+                    Fill(dc, cell, _active);
+                }
+                else if (tool == frame.FlyoutHovered)
+                {
+                    Fill(dc, cell, _hover);
+                }
+            }
+        }
+
         foreach (var (button, area) in toolbars.Buttons())
         {
-            if (Toolbars.ToolOf(button) is { } tool && tool == frame.ActiveTool)
+            if (ShownTool(frame, button) is { } tool && tool == frame.ActiveTool)
             {
                 Fill(dc, area, _active);
             }
-            else if (button == frame.Hovered)
+            else if (button == frame.Hovered || button == frame.Flyout)
             {
                 Fill(dc, area, _hover);
             }
@@ -199,12 +217,47 @@ internal sealed unsafe class OverlayRenderer : IDisposable
         var canvas = new Canvas(bits, clip.Width, clip.Height, stride, clip.Location, clip);
         foreach (var (button, area) in toolbars.Buttons())
         {
-            var active = Toolbars.ToolOf(button) is { } tool && tool == frame.ActiveTool;
-            foreach (var glyph in ToolbarIcons.For(button, area, active ? AccentRgb : IconRgb))
+            var shown = ShownTool(frame, button);
+            var color = shown is { } tool && tool == frame.ActiveTool ? AccentRgb : IconRgb;
+            var glyphs = shown is { } icon ? ToolbarIcons.For(icon, area, color) : ToolbarIcons.For(button, area, color);
+            foreach (var glyph in glyphs)
+            {
+                Rasterizer.Draw(canvas, glyph);
+            }
+
+            if (Toolbars.IsGroup(button))
+            {
+                Rasterizer.Draw(canvas, ToolbarIcons.GroupMark(area, MarkRgb));
+            }
+        }
+
+        foreach (var (tool, cell) in flyout?.Cells ?? [])
+        {
+            foreach (var glyph in ToolbarIcons.For(tool, cell, tool == frame.ActiveTool ? AccentRgb : IconRgb))
             {
                 Rasterizer.Draw(canvas, glyph);
             }
         }
+    }
+
+    // The tool a tool button stands for right now; null for action buttons.
+    private static Tool? ShownTool(OverlayFrame frame, ToolbarButton button) => button switch
+    {
+        ToolbarButton.Freehand => frame.Shown.Freehand,
+        ToolbarButton.Lines => frame.Shown.Lines,
+        ToolbarButton.Shapes => frame.Shown.Shapes,
+        _ => Toolbars.ToolsOf(button) is [var only] ? only : null,
+    };
+
+    private (Rectangle Area, (Tool Tool, Rectangle Cell)[] Cells)? Flyout(OverlayFrame frame)
+    {
+        if (frame is not { Flyout: { } group, FlyoutArea: { } area })
+        {
+            return null;
+        }
+
+        var size = _metrics.ButtonSize;
+        return (area, [.. Toolbars.ToolsOf(group).Select((tool, i) => (tool, new Rectangle(area.X + (i * size), area.Y, size, size)))]);
     }
 
     public void Dispose()

@@ -59,4 +59,38 @@ public sealed class ShapeGeometryTests
 
         Assert.That(head.Min(p => p.X), Is.GreaterThanOrEqualTo(-0.01f));
     }
+
+    [Test]
+    public void Constrain_EllipseWithShift_BecomesACircle()
+    {
+        Assert.That(ShapeGeometry.Constrain(Tool.Ellipse, new Point(10, 10), new Point(40, 20)), Is.EqualTo(new Point(40, 40)));
+    }
+
+    [Test]
+    public void Constrain_TriangleWithShift_BecomesEquilateral()
+    {
+        var end = ShapeGeometry.Constrain(Tool.Triangle, new Point(0, 100), new Point(100, 0));
+
+        Assert.That(end, Is.EqualTo(new Point(100, 100 - 87)), "height = side × sin 60°, still dragged upwards");
+    }
+
+    [Test]
+    public void TriangleCorners_ApexTopMiddleBaseAlongTheBottom()
+    {
+        var corners = ShapeGeometry.TriangleCorners(new PointF(40, 30), new PointF(0, 0));
+
+        Assert.That(corners, Is.EqualTo(new PointF[] { new(20, 0), new(40, 30), new(0, 30) }));
+    }
+
+    [Test]
+    public void EllipsePoints_ClosedAndOnTheEllipse()
+    {
+        var points = ShapeGeometry.EllipsePoints(new PointF(0, 0), new PointF(200, 100));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(points[0], Is.EqualTo(points[^1]).Using<PointF>((a, b) => MathF.Abs(a.X - b.X) < 0.01f && MathF.Abs(a.Y - b.Y) < 0.01f));
+            Assert.That(points.All(p => MathF.Abs((MathF.Pow((p.X - 100) / 100, 2) + MathF.Pow((p.Y - 50) / 50, 2)) - 1) < 0.001f), Is.True);
+        }
+    }
 }

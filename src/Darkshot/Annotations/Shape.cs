@@ -11,6 +11,9 @@ internal enum Tool
     Marker,
     Text,
     Eraser, // rubs out what was drawn before it, back to the screenshot underneath
+    FilledRectangle,
+    Ellipse,
+    Triangle, // apex at the top middle of the dragged box, base along its bottom
 }
 
 // Coverage (0–255) of rendered text, one byte per pixel, rows top-down. Height is the line height even when empty.

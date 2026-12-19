@@ -17,12 +17,22 @@ internal static class ShapeGeometry
 
     public static int TextHeight(int width) => 10 + (width * 3);
 
-    // Shift: lines and arrows snap to 45° steps, rectangles become squares.
+    // sin(60°): an equilateral triangle's height per unit of side.
+    private const float Equilateral = 0.8660254f;
+
+    // Shift: lines and arrows snap to 45° steps, rectangles and ellipses become squares and circles, a triangle
+    // becomes equilateral.
     public static Point Constrain(Tool tool, Point start, Point end)
     {
         int dx = end.X - start.X, dy = end.Y - start.Y;
         int ax = Math.Abs(dx), ay = Math.Abs(dy);
-        if (tool == Tool.Rectangle)
+        if (tool == Tool.Triangle)
+        {
+            var height = (int)MathF.Round(ax * Equilateral);
+            return new Point(end.X, start.Y + ((dy < 0 ? -1 : 1) * height));
+        }
+
+        if (tool is Tool.Rectangle or Tool.FilledRectangle or Tool.Ellipse)
         {
             var side = Math.Max(ax, ay);
             return new Point(start.X + (Math.Sign(dx) * side), start.Y + (Math.Sign(dy) * side));
@@ -45,6 +55,25 @@ internal static class ShapeGeometry
 
         var d = Math.Max(ax, ay);
         return new Point(start.X + (Math.Sign(dx) * d), start.Y + (Math.Sign(dy) * d));
+    }
+
+    // Corners of the triangle in the box from a to b.
+    public static PointF[] TriangleCorners(PointF a, PointF b) =>
+        [new((a.X + b.X) / 2, MathF.Min(a.Y, b.Y)), new(MathF.Max(a.X, b.X), MathF.Max(a.Y, b.Y)), new(MathF.Min(a.X, b.X), MathF.Max(a.Y, b.Y))];
+
+    // The ellipse in the box from a to b as a closed polyline, finer for bigger ellipses so it never looks faceted.
+    public static PointF[] EllipsePoints(PointF a, PointF b)
+    {
+        float cx = (a.X + b.X) / 2, cy = (a.Y + b.Y) / 2, rx = MathF.Abs(b.X - a.X) / 2, ry = MathF.Abs(b.Y - a.Y) / 2;
+        var count = Math.Clamp((int)(MathF.Max(rx, ry) * 1.5f), 24, 360);
+        var points = new PointF[count + 1];
+        for (var i = 0; i <= count; i++)
+        {
+            var angle = i * 2 * MathF.PI / count;
+            points[i] = new PointF(cx + (rx * MathF.Cos(angle)), cy + (ry * MathF.Sin(angle)));
+        }
+
+        return points;
     }
 
     public static (PointF ShaftEnd, PointF[] Head) ArrowHead(PointF start, PointF tip, float width)

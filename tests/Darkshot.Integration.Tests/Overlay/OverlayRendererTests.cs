@@ -123,7 +123,7 @@ public sealed class OverlayRendererTests
 
         var frame = Render(state, editor);
         var bars = frame.Toolbars!;
-        var arrow = bars.Area(ToolbarButton.Arrow);
+        var arrow = bars.Area(ToolbarButton.Lines);
         var close = bars.Area(ToolbarButton.Close);
         var colors = new HashSet<uint>();
         for (var y = close.Top; y < close.Bottom; y++)

@@ -283,6 +283,108 @@ public sealed class OverlaySessionTests
         Assert.That(_session.Editor.Tool, Is.EqualTo(Tool.Eraser));
     }
 
+    [Test]
+    public void GroupButton_Click_PicksItsToolAndStartsTheHoldTimer()
+    {
+        var result = Click(ToolbarButton.Shapes);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_session.Editor.Tool, Is.EqualTo(Tool.Rectangle));
+            Assert.That(result.StartHold, Is.True);
+            Assert.That(_session.Flyout, Is.Null, "released before the hold: just a click");
+        }
+    }
+
+    [Test]
+    public void GroupButton_Held_OpensTheFlyout()
+    {
+        var button = _session.Toolbars!.Area(ToolbarButton.Shapes);
+        _session.MouseDown(button.Location + new Size(2, 2));
+
+        _session.HoldElapsed();
+
+        Assert.That(_session.Flyout, Is.EqualTo(ToolbarButton.Shapes));
+    }
+
+    [Test]
+    public void GroupButton_ClickedWhileActive_OpensTheFlyout()
+    {
+        Click(ToolbarButton.Lines);
+
+        Click(ToolbarButton.Lines);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_session.Flyout, Is.EqualTo(ToolbarButton.Lines));
+            Assert.That(_session.Editor.Tool, Is.EqualTo(Tool.Line), "still the same tool");
+        }
+    }
+
+    [Test]
+    public void Flyout_PickingATool_UsesItAndTheGroupRemembersIt()
+    {
+        Click(ToolbarButton.Shapes);
+        Click(ToolbarButton.Shapes);
+        var flyout = _session.FlyoutArea!.Value;
+
+        _session.MouseDown(new Point(flyout.X + (2 * OverlayMetrics.ForDpi(96).ButtonSize) + 2, flyout.Y + 2));
+        _session.KeyDown(OverlayKey.P, shift: false, ctrl: false);
+        Click(ToolbarButton.Shapes);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_session.Editor.Tool, Is.EqualTo(Tool.Ellipse));
+            Assert.That(_session.Shown(ToolbarButton.Shapes), Is.EqualTo(Tool.Ellipse));
+            Assert.That(_session.Flyout, Is.Null);
+        }
+    }
+
+    [Test]
+    public void Flyout_HeldDraggedAndReleasedOnATool_PicksIt()
+    {
+        var button = _session.Toolbars!.Area(ToolbarButton.Freehand);
+        _session.MouseDown(button.Location + new Size(2, 2));
+        _session.HoldElapsed();
+        var flyout = _session.FlyoutArea!.Value;
+
+        _session.MouseUp(new Point(flyout.Right - 2, flyout.Y + 2), shift: false);
+
+        Assert.That(_session.Editor.Tool, Is.EqualTo(Tool.Marker));
+    }
+
+    [Test]
+    public void Flyout_ClickElsewhere_ClosesIt()
+    {
+        Click(ToolbarButton.Lines);
+        Click(ToolbarButton.Lines);
+
+        _session.MouseDown(new Point(600, 500));
+
+        Assert.That(_session.Flyout, Is.Null);
+    }
+
+    [TestCase("O", "Ellipse")]
+    [TestCase("F", "FilledRectangle")]
+    public void KeyDown_ShapeLetter_PicksItAndTheGroupShowsIt(string key, string tool)
+    {
+        _session.KeyDown(Enum.Parse<OverlayKey>(key), shift: false, ctrl: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_session.Editor.Tool.ToString(), Is.EqualTo(tool));
+            Assert.That(_session.Shown(ToolbarButton.Shapes).ToString(), Is.EqualTo(tool));
+        }
+    }
+
+    private SessionResult Click(ToolbarButton button)
+    {
+        var point = _session.Toolbars!.Area(button).Location + new Size(2, 2);
+        var result = _session.MouseDown(point);
+        _session.MouseUp(point, shift: false);
+        return result;
+    }
+
     private void StartTyping()
     {
         _session.KeyDown(OverlayKey.T, shift: false, ctrl: false);

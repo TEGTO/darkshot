@@ -17,7 +17,11 @@ internal sealed record OverlayFrame(
     uint Color = 0,
     string? TooltipText = null,
     Rectangle? Tooltip = null,
-    Rectangle? Brush = null)
+    Rectangle? Brush = null,
+    (Tool Freehand, Tool Lines, Tool Shapes) Shown = default,
+    ToolbarButton? Flyout = null,
+    Rectangle? FlyoutArea = null,
+    Tool? FlyoutHovered = null)
 {
     public static OverlayFrame Empty { get; } = new(null, null, null, null, null);
 
@@ -35,9 +39,18 @@ internal sealed record OverlayFrame(
         var hovered = session.Hovered;
         string? tooltipText = null;
         Rectangle? tooltip = null;
-        if (toolbars is not null && hovered is { } button)
+        var flyoutArea = session.FlyoutArea;
+        var flyoutHovered = session.FlyoutHovered;
+        if (flyoutArea is { } row && flyoutHovered is { } item)
         {
-            tooltipText = Toolbars.Tooltip(button);
+            tooltipText = Toolbars.TooltipOf(item);
+            var index = Array.IndexOf(Toolbars.ToolsOf(session.Flyout!.Value), item);
+            var cell = new Rectangle(row.X + (index * metrics.ButtonSize), row.Y, metrics.ButtonSize, metrics.ButtonSize);
+            tooltip = OverlayLayout.Below(cell, measureLabel(tooltipText), monitorAt(state.Cursor), metrics.Gap);
+        }
+        else if (toolbars is not null && hovered is { } button)
+        {
+            tooltipText = Toolbars.ToolsOf(button).Length > 0 ? Toolbars.Tooltip(button, session.Shown(button)) : Toolbars.Tooltip(button);
             tooltip = toolbars.TooltipFor(button, measureLabel(tooltipText), selection, monitorAt(state.Cursor), metrics.Gap);
         }
 
@@ -53,7 +66,11 @@ internal sealed record OverlayFrame(
             session.Editor.Style.Color,
             tooltipText,
             tooltip,
-            BrushFor(session));
+            BrushFor(session),
+            (session.Shown(ToolbarButton.Freehand), session.Shown(ToolbarButton.Lines), session.Shown(ToolbarButton.Shapes)),
+            session.Flyout,
+            flyoutArea,
+            flyoutHovered);
     }
 
     public IEnumerable<Rectangle> Areas() => new[] { SelectionChrome }.OfType<Rectangle>().Concat(Floating());
@@ -73,7 +90,7 @@ internal sealed record OverlayFrame(
     }
 
     private IEnumerable<Rectangle> Floating() =>
-        new[] { Label, Loupe, Toolbars?.Vertical, Toolbars?.Horizontal, Tooltip, Brush }.OfType<Rectangle>();
+        new[] { Label, Loupe, Toolbars?.Vertical, Toolbars?.Horizontal, Tooltip, Brush, FlyoutArea }.OfType<Rectangle>();
 
     // A moved or resized selection only changes between its old and new outlines (the image and the annotations
     // underneath stay put), so a drag repaints thin strips instead of the whole selection every mouse move.
@@ -100,7 +117,7 @@ internal sealed record OverlayFrame(
 
     // Lightshot-style: a circle the size of the stroke follows the cursor wherever a click would draw.
     private static Rectangle? BrushFor(OverlaySession session) =>
-        session.Editor.Tool is { } tool and not Tool.Text && (session.Editor.IsDrawing || session.IsDrawingArea(session.State.Cursor))
+        session.Editor.Tool is { } tool and not (Tool.Text or Tool.FilledRectangle) && (session.Editor.IsDrawing || session.IsDrawingArea(session.State.Cursor))
             ? OverlayLayout.Brush(session.State.Cursor, ShapeGeometry.StrokeWidth(tool, session.Editor.Style.Width))
             : null;
 
