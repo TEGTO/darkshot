@@ -96,6 +96,23 @@ public sealed class PinWindowTests
     }
 
     [Test]
+    public void MouseMove_OverAButton_PointsAtItUntilTheMouseMovesOff()
+    {
+        Send(PInvoke.WM_NCMOUSEMOVE, 0, 0);
+        var save = _pin.Layout.Buttons().Single(b => b.Action == PinAction.Save).Area;
+
+        Send(PInvoke.WM_MOUSEMOVE, 0, Coords(save.X + 3, save.Y + 3));
+        var pointed = _pin.Pointed;
+        Send(PInvoke.WM_NCMOUSEMOVE, 0, 0);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(pointed, Is.EqualTo(PinAction.Save));
+            Assert.That(_pin.Pointed, Is.Null, "back over the image");
+        }
+    }
+
+    [Test]
     public void Snapshot_IsTheImageAtWhereItSits()
     {
         var image = _pin.Snapshot();

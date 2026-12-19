@@ -80,6 +80,7 @@ internal sealed unsafe class PinWindow : IDisposable
 {
     private const uint Accent = 0x00F65C8B;  // COLORREF #8B5CF6
     private const uint PanelRgb = 0x1E1E24;
+    private const uint HoverRgb = 0x2E3036; // as on the overlay toolbars
     private const uint IconRgb = 0xE6E6EB;
     private const ushort VkEscape = 0x1B;
     private const nint HitClient = 1;
@@ -88,10 +89,12 @@ internal sealed unsafe class PinWindow : IDisposable
     private readonly NativeWindow _window;
     private readonly DibSurface _image;
     private readonly Dictionary<PinAction, DibSurface> _buttons;
+    private readonly Dictionary<PinAction, DibSurface> _pointedButtons;
     private readonly HBRUSH _accent;
     private readonly PinLayout _layout;
     private readonly Action<PinWindow, PinAction> _onAction;
     private bool _hovered;
+    private PinAction? _pointed;
     private bool _closed;
     private bool _disposed;
 
@@ -113,13 +116,17 @@ internal sealed unsafe class PinWindow : IDisposable
         var dpi = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 14393) ? PInvoke.GetDpiForWindow(_window.Handle) : 96u;
         var metrics = OverlayMetrics.ForDpi(dpi);
         _layout = new PinLayout(new Size(image.Width, image.Height), metrics.ButtonSize * 3 / 4, metrics.Gap);
-        _buttons = PinLayout.Actions.ToDictionary(a => a, a => RenderButton(a, _layout.ButtonSize));
+        _buttons = PinLayout.Actions.ToDictionary(a => a, a => RenderButton(a, _layout.ButtonSize, PanelRgb));
+        _pointedButtons = PinLayout.Actions.ToDictionary(a => a, a => RenderButton(a, _layout.ButtonSize, HoverRgb));
         _accent = PInvoke.CreateSolidBrush(new COLORREF(Accent));
     }
 
     public HWND Handle => _window.Handle;
 
     internal bool Hovered => _hovered;
+
+    // The button under the mouse, drawn lighter like a hovered toolbar button.
+    internal PinAction? Pointed => _pointed;
 
     internal PinLayout Layout => _layout;
 
@@ -154,7 +161,7 @@ internal sealed unsafe class PinWindow : IDisposable
         _disposed = true;
         _window.Dispose();
         _image.Dispose();
-        foreach (var button in _buttons.Values)
+        foreach (var button in _buttons.Values.Concat(_pointedButtons.Values))
         {
             button.Dispose();
         }
@@ -162,7 +169,7 @@ internal sealed unsafe class PinWindow : IDisposable
         PInvoke.DeleteObject(new HGDIOBJ(_accent.Value));
     }
 
-    private static DibSurface RenderButton(PinAction action, int size)
+    private static DibSurface RenderButton(PinAction action, int size, uint background)
     {
         var icon = action switch
         {
@@ -173,7 +180,7 @@ internal sealed unsafe class PinWindow : IDisposable
         };
         var surface = new DibSurface(new Size(size, size));
         var pixels = surface.Pixels();
-        pixels.Fill(PanelRgb);
+        pixels.Fill(background);
         var canvas = new Canvas(pixels, size, size, size, Point.Empty, new Rectangle(0, 0, size, size));
         foreach (var glyph in ToolbarIcons.For(icon, new Rectangle(0, 0, size, size), IconRgb))
         {
@@ -196,15 +203,18 @@ internal sealed unsafe class PinWindow : IDisposable
                 return _layout.ButtonAt(ToClient(lParam), _hovered) is null ? HitCaption : HitClient;
             case PInvoke.WM_NCMOUSEMOVE:
                 Hover(TRACKMOUSEEVENT_FLAGS.TME_LEAVE | TRACKMOUSEEVENT_FLAGS.TME_NONCLIENT);
+                SetPointed(null); // over the image, which is caption: no button
                 return 0;
             case PInvoke.WM_MOUSEMOVE:
                 Hover(TRACKMOUSEEVENT_FLAGS.TME_LEAVE);
+                SetPointed(_layout.ButtonAt(PointFrom(lParam), _hovered));
                 return 0;
             case PInvoke.WM_NCMOUSELEAVE:
             case PInvoke.WM_MOUSELEAVE:
                 // Moving between the caption area and a button fires a leave too; only a real exit hides the buttons.
                 if (!CursorInside())
                 {
+                    SetPointed(null);
                     SetHovered(false);
                 }
 
@@ -266,6 +276,19 @@ internal sealed unsafe class PinWindow : IDisposable
         PInvoke.InvalidateRect(_window.Handle, &rect, false);
     }
 
+    private void SetPointed(PinAction? action)
+    {
+        if (_pointed == action)
+        {
+            return;
+        }
+
+        _pointed = action;
+        var strip = _layout.Strip;
+        var rect = new RECT { left = strip.Left, top = strip.Top, right = strip.Right, bottom = strip.Bottom };
+        PInvoke.InvalidateRect(_window.Handle, &rect, false);
+    }
+
     // Hidden at once; disposed by the owner outside this window procedure.
     private void Close()
     {
@@ -291,7 +314,7 @@ internal sealed unsafe class PinWindow : IDisposable
         {
             foreach (var (action, area) in _layout.Buttons())
             {
-                PInvoke.BitBlt(dc, area.X, area.Y, area.Width, area.Height, _buttons[action].Dc, 0, 0, ROP_CODE.SRCCOPY);
+                PInvoke.BitBlt(dc, area.X, area.Y, area.Width, area.Height, (action == _pointed ? _pointedButtons : _buttons)[action].Dc, 0, 0, ROP_CODE.SRCCOPY);
             }
         }
 
