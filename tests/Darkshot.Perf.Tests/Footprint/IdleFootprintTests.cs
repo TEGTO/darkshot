@@ -56,7 +56,7 @@ public sealed partial class IdleFootprintTests
         var exe = PublishedExe();
         Assume.That(File.Exists(exe), Is.True, $"published exe not found at {exe}; run publish.sh or dotnet publish first");
         // Fail, not skip: publish.sh must never treat an unmeasured build as within budget.
-        Assert.That(FindWindowW("Darkshot.Main", null), Is.EqualTo(0), "another Darkshot is already running; close it first");
+        Assert.That(FindWindowW("Darkshot.Main", null), Is.EqualTo(nint.Zero), "another Darkshot is already running; close it first");
 
         _settings = new UserSettingsGuard();
 
@@ -175,9 +175,9 @@ public sealed partial class IdleFootprintTests
         await TestContext.Out.WriteLineAsync($"Private bytes idle / after capture: {idleBytes / 1024} KB / {afterBytes / 1024} KB");
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(overlay, Is.Not.Zero, "overlay window never appeared");
+            Assert.That(overlay, Is.Not.EqualTo(nint.Zero), "overlay window never appeared");
             Assert.That(shown, Is.LessThanOrEqualTo(MaxHotkeyToOverlay), "G3: hotkey to visible overlay");
-            Assert.That(FindWindowW("Darkshot.Overlay", null), Is.EqualTo(0), "Esc without a selection must close the overlay");
+            Assert.That(FindWindowW("Darkshot.Overlay", null), Is.EqualTo(nint.Zero), "Esc without a selection must close the overlay");
             Assert.That(afterBytes - idleBytes, Is.LessThanOrEqualTo(MaxGrowthAfterCapture), "G4: memory must return to idle after the overlay closes");
         }
     }
@@ -199,7 +199,7 @@ public sealed partial class IdleFootprintTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(_app.HasExited, Is.False, "the app must survive drawing and copying");
-            Assert.That(FindWindowW("Darkshot.Overlay", null), Is.EqualTo(0), "Enter must copy and close");
+            Assert.That(FindWindowW("Darkshot.Overlay", null), Is.EqualTo(nint.Zero), "Enter must copy and close");
             Assert.That(size, Is.EqualTo((100, 50)), "clipboard CF_DIB size");
             // The first copy loads WIC/COM once and keeps it; any growth on later copies would be a leak.
             Assert.That(afterSecond - afterFirst, Is.LessThanOrEqualTo(MaxGrowthPerCopy), "repeat copy must not grow memory");
@@ -301,7 +301,7 @@ public sealed partial class IdleFootprintTests
         {
             Assert.That(_app.HasExited, Is.False);
             Assert.That(pinShown, Is.True, "Pin button opens a pin window");
-            Assert.That(FindWindowW("Darkshot.Overlay", null), Is.EqualTo(0), "pinning closes the overlay");
+            Assert.That(FindWindowW("Darkshot.Overlay", null), Is.EqualTo(nint.Zero), "pinning closes the overlay");
             Assert.That(withPin - before, Is.LessThanOrEqualTo(MaxGrowthAfterCapture), "an open 300×200 pin costs about its pixels");
             Assert.That(pinGone, Is.True, "Esc closes the pin");
             Assert.That(_app.PrivateMemorySize64 - before, Is.LessThanOrEqualTo(MaxGrowthPerCopy), "a closed pin frees its bitmap");
@@ -401,7 +401,7 @@ public sealed partial class IdleFootprintTests
             await Task.Yield();
         }
 
-        Assert.That(overlay, Is.Not.Zero, "overlay window never appeared");
+        Assert.That(overlay, Is.Not.EqualTo(nint.Zero), "overlay window never appeared");
         return overlay;
     }
 
