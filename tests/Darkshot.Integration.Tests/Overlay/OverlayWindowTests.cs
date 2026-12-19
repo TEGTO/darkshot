@@ -82,6 +82,25 @@ public sealed class OverlayWindowTests
         Assert.That(_finished, Is.Empty);
     }
 
+    [TestCase("Save", true)] // stays under the Save dialog, as in Lightshot
+    [TestCase("Copy", false)]
+    [TestCase("Pin", false)]
+    public void Finish_WithSelection_HidesUnlessSaving(string command, bool staysVisible)
+    {
+        _overlay.Show();
+        Send(PInvoke.WM_LBUTTONDOWN, 0, Coords(100, 120));
+        Send(PInvoke.WM_LBUTTONUP, 0, Coords(300, 240));
+        _menu = Enum.Parse<OverlayCommand>(command);
+
+        Send(PInvoke.WM_RBUTTONUP, 0, Coords(200, 200));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_finished, Has.Count.EqualTo(1));
+            Assert.That((bool)PInvoke.IsWindowVisible(_overlay.Handle), Is.EqualTo(staysVisible));
+        }
+    }
+
     [Test]
     public void DisplayChange_ClosesOnceEvenIfMoreInputFollows()
     {

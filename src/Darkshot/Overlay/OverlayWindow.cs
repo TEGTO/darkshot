@@ -325,7 +325,11 @@ internal sealed unsafe class OverlayWindow : IDisposable
         }
 
         _finished = true;
-        PInvoke.ShowWindow(_window.Handle, SHOW_WINDOW_CMD.SW_HIDE);
+        if (action != OverlayAction.Save) // as in Lightshot, it stays up under the Save dialog and goes once the file is saved
+        {
+            PInvoke.ShowWindow(_window.Handle, SHOW_WINDOW_CMD.SW_HIDE);
+        }
+
         _onFinished(action, _state.Selection);
     }
 

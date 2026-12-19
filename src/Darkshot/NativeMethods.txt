@@ -189,3 +189,4 @@ CombineRgn
 GetRgnBox
 SetRectRgn
 UpdateWindow
+IsWindowVisible

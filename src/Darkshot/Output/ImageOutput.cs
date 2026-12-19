@@ -16,7 +16,7 @@ internal sealed class ImageOutput(HWND owner, Func<AppSettings> settings)
     }
 
     // Returns null when the user cancels the dialog.
-    public string? SaveAs(RasterImage image)
+    public string? SaveAs(RasterImage image, HWND dialogOwner = default)
     {
         var current = settings();
         var folder = _lastSaveFolder ?? current.SaveFolder;
@@ -24,7 +24,7 @@ internal sealed class ImageOutput(HWND owner, Func<AppSettings> settings)
         var suggested = Path.GetFileName(FileNamePattern.UniquePath(folder, current.FileNamePattern, DateTime.Now,
             ImageFormats.Extension(current.Format), File.Exists));
 
-        if (SaveDialog.Show(owner, folder, suggested, current.Format) is not { } choice)
+        if (SaveDialog.Show(dialogOwner == default ? owner : dialogOwner, folder, suggested, current.Format) is not { } choice)
         {
             return null;
         }

@@ -244,7 +244,7 @@ internal sealed unsafe class AppController : IDisposable
         {
             var image = _overlay.Crop(area);
             _lastRegion = area with { X = area.X + _overlay.ScreenBounds.X, Y = area.Y + _overlay.ScreenBounds.Y };
-            if (action == OverlayAction.Save && !Save(image))
+            if (action == OverlayAction.Save && !Save(image, _overlay.Handle)) // owned by the overlay, which stays up beneath it
             {
                 _overlay.Resume(); // Save dialog cancelled: back to the selection, like Lightshot
                 return;
@@ -279,11 +279,11 @@ internal sealed unsafe class AppController : IDisposable
     }
 
     // Returns false only when the user cancelled the dialog.
-    private bool Save(RasterImage image)
+    private bool Save(RasterImage image, HWND dialogOwner = default)
     {
         try
         {
-            if (_output.SaveAs(image) is not { } path)
+            if (_output.SaveAs(image, dialogOwner) is not { } path)
             {
                 return false;
             }
