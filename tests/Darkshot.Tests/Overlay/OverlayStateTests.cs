@@ -114,22 +114,6 @@ public sealed class OverlayStateTests
     }
 
     [Test]
-    public void Cancel_WithSelection_ClearsThenCloses()
-    {
-        var state = WithSelection(Rectangle.FromLTRB(100, 100, 200, 200));
-
-        var first = state.Cancel();
-        var second = state.Cancel();
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(first, Is.EqualTo(OverlayAction.None), "right-click first clears");
-            Assert.That(state.Selection, Is.Null);
-            Assert.That(second, Is.EqualTo(OverlayAction.Close));
-        }
-    }
-
-    [Test]
     public void MouseDown_OnBorder_MovesTheSelection()
     {
         var state = WithSelection(Rectangle.FromLTRB(100, 100, 200, 200));
@@ -145,9 +129,17 @@ public sealed class OverlayStateTests
     }
 
     [Test]
-    public void Cancel_WithoutSelection_Closes()
+    public void ClearSelection_WithSelection_LeavesNothingSelected()
     {
-        Assert.That(NewState().Cancel(), Is.EqualTo(OverlayAction.Close));
+        var state = WithSelection(Rectangle.FromLTRB(100, 100, 200, 200));
+
+        state.ClearSelection();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(state.Selection, Is.Null);
+            Assert.That(state.Mode, Is.EqualTo(OverlayMode.Idle));
+        }
     }
 
     [Test]

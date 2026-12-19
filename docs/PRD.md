@@ -78,7 +78,7 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 - FR-S2: Drag to create the selection. Only the 8 handle boxes resize it; dragging inside it or on its border line moves it (as in Lightshot). Arrow keys nudge by 1 px (Shift+arrow: 10 px).
 - FR-S3: A size label (`W × H`) sits at the top-left corner of the selection.
 - FR-S4: A **magnifier loupe** (on by default, a checkbox in Options) near the cursor while selecting shows a zoomed pixel grid with the cursor's row and column lined in violet and its pixel in a bold violet square with a dark outline, readable on white and dark (default 8×, 120 px; both set in Options: 4/6/8/12/16× and Small 100 / Medium 120 / Large 180 px; never narrower than 100 px so the text fits), cursor coordinates and the hex color under the cursor. It hides once the selection is done.
-- FR-S5: Esc closes the overlay at once, with or without a selection, and discards any text being typed (as in Lightshot). Right-click clears the selection first (or cancels the text being typed), and a second right-click closes.
+- FR-S5: Esc closes the overlay at once, with or without a selection, and discards any text being typed (as in Lightshot). Right-click opens a menu at the cursor (as in Lightshot): Copy (Ctrl+C) · Save (Ctrl+S) · Pin to screen · Select fullscreen (Ctrl+A: the monitor under the cursor) · Clear selection (Del: drawings stay) · Cancel (Esc). Without a selection only Select fullscreen and Cancel are enabled. While text is being typed, right-click cancels the text instead, and Ctrl+A and Del edit the text.
 - FR-S6: Double-click inside the selection copies and closes (same as Enter).
 - FR-S7: Over the selectable area the cursor is Darkshot's own crosshair: a white core with a dark outline and an open centre, sized for the DPI, so it shows on white and on the dim alike.
 
@@ -150,6 +150,8 @@ One small native dialog, opened from the tray menu:
 | Esc | Close the overlay |
 | Enter / Ctrl+C | Copy and close |
 | Ctrl+S | Save as |
+| Ctrl+A / Del | Select the whole monitor / clear the selection |
+| Right-click | Menu: copy, save, pin, select fullscreen, clear selection, cancel |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | P M L A R F O T E | Pick a tool (Triangle: from the Shapes flyout) |
 | Arrows / Shift+Arrows | Nudge the selection 1 / 10 px |

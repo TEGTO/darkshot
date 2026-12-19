@@ -17,12 +17,14 @@ public sealed class OverlayWindowTests
 
     private readonly List<(OverlayAction Action, Rectangle? Selection)> _finished = [];
     private OverlayWindow _overlay = null!;
+    private OverlayCommand? _menu; // what the stand-in right-click menu picks; null = dismissed
 
     [SetUp]
     public void SetUp()
     {
         _finished.Clear();
-        _overlay = new OverlayWindow(CapturedScreen.Blank(new Rectangle(0, 0, 640, 480)), (a, s) => _finished.Add((a, s)));
+        _menu = null;
+        _overlay = new OverlayWindow(CapturedScreen.Blank(new Rectangle(0, 0, 640, 480)), (a, s) => _finished.Add((a, s)), chooseCommand: (_, _) => _menu);
     }
 
     [TearDown]
@@ -51,11 +53,33 @@ public sealed class OverlayWindowTests
     }
 
     [Test]
-    public void RightClick_WithoutSelection_Closes()
+    public void RightClick_MenuCancel_Closes()
     {
+        _menu = OverlayCommand.Cancel;
+
         Send(PInvoke.WM_RBUTTONUP, 0, Coords(10, 10));
 
         Assert.That(_finished.Single().Action, Is.EqualTo(OverlayAction.Close));
+    }
+
+    [Test]
+    public void RightClick_MenuCopyAfterSelecting_CopiesSelection()
+    {
+        Send(PInvoke.WM_LBUTTONDOWN, 0, Coords(100, 120));
+        Send(PInvoke.WM_LBUTTONUP, 0, Coords(300, 240));
+        _menu = OverlayCommand.Copy;
+
+        Send(PInvoke.WM_RBUTTONUP, 0, Coords(200, 200));
+
+        Assert.That(_finished, Is.EqualTo(new[] { (OverlayAction.Copy, (Rectangle?)Rectangle.FromLTRB(100, 120, 300, 240)) }));
+    }
+
+    [Test]
+    public void RightClick_MenuDismissed_KeepsTheOverlayOpen()
+    {
+        Send(PInvoke.WM_RBUTTONUP, 0, Coords(10, 10));
+
+        Assert.That(_finished, Is.Empty);
     }
 
     [Test]

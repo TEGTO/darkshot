@@ -186,6 +186,93 @@ public sealed class OverlaySessionTests
     }
 
     [Test]
+    public void RightClick_NotTyping_OpensTheMenu()
+    {
+        Assert.That(_session.RightClick().ShowMenu, Is.True);
+    }
+
+    [Test]
+    public void Typing_RightClick_DoesNotOpenTheMenu()
+    {
+        StartTyping();
+
+        Assert.That(_session.RightClick().ShowMenu, Is.False);
+    }
+
+    [Test]
+    public void CanRun_WithoutSelection_OnlySelectFullscreenAndCancel()
+    {
+        _session.KeyDown(OverlayKey.Delete, shift: false, ctrl: false);
+
+        var enabled = Enum.GetValues<OverlayCommand>().Where(_session.CanRun);
+
+        Assert.That(enabled, Is.EqualTo(new[] { OverlayCommand.SelectFullscreen, OverlayCommand.Cancel }));
+    }
+
+    [Test]
+    public void CanRun_WithSelection_Everything()
+    {
+        Assert.That(Enum.GetValues<OverlayCommand>().All(_session.CanRun), Is.True);
+    }
+
+    [TestCase("Copy", "Copy")]
+    [TestCase("Save", "Save")]
+    [TestCase("Pin", "Pin")]
+    [TestCase("Cancel", "Close")]
+    public void Run_FinishingCommand_FinishesWithItsAction(string command, string action)
+    {
+        Assert.That(_session.Run(Enum.Parse<OverlayCommand>(command)).Action, Is.EqualTo(Enum.Parse<OverlayAction>(action)));
+    }
+
+    [Test]
+    public void Run_CopyWithoutSelection_DoesNothing()
+    {
+        _session.Run(OverlayCommand.ClearSelection);
+
+        Assert.That(_session.Run(OverlayCommand.Copy).Action, Is.EqualTo(OverlayAction.None));
+    }
+
+    [Test]
+    public void CtrlA_NotTyping_SelectsTheMonitorUnderTheCursor()
+    {
+        var result = _session.KeyDown(OverlayKey.A, shift: false, ctrl: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_session.State.Selection, Is.EqualTo(Monitor));
+            Assert.That(_session.State.Mode, Is.EqualTo(OverlayMode.Selected));
+            Assert.That(result.Action, Is.EqualTo(OverlayAction.None));
+        }
+    }
+
+    [Test]
+    public void Delete_NotTyping_ClearsTheSelectionKeepingDrawings()
+    {
+        _session.KeyDown(OverlayKey.R, shift: false, ctrl: false);
+        _session.MouseDown(new Point(500, 400));
+        _session.MouseUp(new Point(600, 500), shift: false);
+
+        _session.KeyDown(OverlayKey.Delete, shift: false, ctrl: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_session.State.Selection, Is.Null);
+            Assert.That(_session.Toolbars, Is.Null);
+            Assert.That(_session.Editor.Shapes, Has.Count.EqualTo(1), "drawings stay");
+        }
+    }
+
+    [Test]
+    public void CtrlA_Typing_SelectsTheTextNotTheScreen()
+    {
+        StartTyping();
+
+        _session.KeyDown(OverlayKey.A, shift: false, ctrl: true);
+
+        Assert.That(_session.State.Selection, Is.EqualTo(Selected));
+    }
+
+    [Test]
     public void CtrlZ_ThenCtrlShiftZ_UndoesAndRedoes()
     {
         _session.KeyDown(OverlayKey.L, shift: false, ctrl: false);

@@ -74,14 +74,16 @@ internal sealed unsafe class OverlayWindow : IDisposable
     private readonly TextMaskRenderer _text = new();
     private readonly OverlayState _state;
     private readonly OverlaySession _session;
+    private readonly CommandChooser _chooseCommand;
     private OverlayFrame _frame;
     private bool _finished;
     private bool _disposed;
 
-    public OverlayWindow(CapturedScreen capture, FinishedHandler onFinished, AnnotationStyle? style = null, ColorPicker? colors = null, int loupeZoom = 8, int loupeSize = 120, bool showLoupe = true, bool paceToDisplay = true)
+    public OverlayWindow(CapturedScreen capture, FinishedHandler onFinished, AnnotationStyle? style = null, ColorPicker? colors = null, int loupeZoom = 8, int loupeSize = 120, bool showLoupe = true, bool paceToDisplay = true, CommandChooser? chooseCommand = null)
     {
         _capture = capture;
         _paceToDisplay = paceToDisplay;
+        _chooseCommand = chooseCommand ?? OverlayMenu.Choose;
         _onFinished = onFinished;
         _colors = colors ?? new ColorPicker();
 
@@ -205,7 +207,13 @@ internal sealed unsafe class OverlayWindow : IDisposable
                 Apply(_session.DoubleClick(PointFrom(lParam)));
                 return 0;
             case PInvoke.WM_RBUTTONUP:
-                Apply(_session.RightClick());
+                var clicked = _session.RightClick();
+                Apply(clicked);
+                if (clicked.ShowMenu && _chooseCommand(_window.Handle, _session.CanRun) is { } command)
+                {
+                    Apply(_session.Run(command));
+                }
+
                 return 0;
             case PInvoke.WM_MOUSEWHEEL:
                 Apply(_session.Wheel((short)((wParam.Value >> 16) & 0xFFFF) / WheelDelta));

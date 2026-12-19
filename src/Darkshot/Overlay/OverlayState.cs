@@ -138,17 +138,10 @@ internal sealed class OverlayState(Rectangle bounds, int handleTolerance)
     public OverlayAction DoubleClick(Point point) =>
         Selection is { } selection && selection.Contains(point) ? OverlayAction.Copy : OverlayAction.None;
 
-    // Right-click: first clears the selection, then closes.
-    public OverlayAction Cancel()
+    public void ClearSelection()
     {
-        if (Selection is null)
-        {
-            return OverlayAction.Close;
-        }
-
         Selection = null;
         Mode = OverlayMode.Idle;
-        return OverlayAction.None;
     }
 
     public OverlayAction KeyDown(OverlayKey key, bool shift, bool ctrl = false)

@@ -5,7 +5,18 @@ namespace Darkshot.Overlay;
 
 // Dirty is the annotation area to repaint; chrome (selection, toolbars, labels) is diffed through OverlayFrame.
 // StartHold asks the window for the press-and-hold timer that opens a group's flyout (HoldElapsed).
-internal readonly record struct SessionResult(OverlayAction Action = OverlayAction.None, Rectangle? Dirty = null, bool PickColor = false, bool StartHold = false);
+internal readonly record struct SessionResult(OverlayAction Action = OverlayAction.None, Rectangle? Dirty = null, bool PickColor = false, bool StartHold = false, bool ShowMenu = false);
+
+// The right-click menu. Values are menu item ids, so none is 0 (TrackPopupMenu's "nothing chosen").
+internal enum OverlayCommand
+{
+    Copy = 1,
+    Save,
+    Pin,
+    SelectFullscreen,
+    ClearSelection,
+    Cancel,
+}
 
 // Decides whether input goes to the toolbars, the annotation editor or the selection. Free of Win32.
 internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor, OverlayMetrics metrics, Func<Point, Rectangle> monitorAt)
@@ -130,7 +141,37 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
     }
 
     public SessionResult RightClick() =>
-        Editor.IsTyping ? new SessionResult(Dirty: Editor.CancelText()) : new SessionResult(State.Cancel());
+        Editor.IsTyping ? new SessionResult(Dirty: Editor.CancelText()) : new SessionResult(ShowMenu: true);
+
+    public bool CanRun(OverlayCommand command) =>
+        command is OverlayCommand.SelectFullscreen or OverlayCommand.Cancel || State is { Mode: OverlayMode.Selected, Selection: not null };
+
+    public SessionResult Run(OverlayCommand command)
+    {
+        if (!CanRun(command))
+        {
+            return default;
+        }
+
+        Flyout = null;
+        switch (command)
+        {
+            case OverlayCommand.SelectFullscreen:
+                State.Select(monitorAt(State.Cursor));
+                return default;
+            case OverlayCommand.ClearSelection:
+                State.ClearSelection();
+                return default;
+            default:
+                return Finish(command switch
+                {
+                    OverlayCommand.Copy => OverlayAction.Copy,
+                    OverlayCommand.Save => OverlayAction.Save,
+                    OverlayCommand.Pin => OverlayAction.Pin,
+                    _ => OverlayAction.Close,
+                });
+        }
+    }
 
     public SessionResult Wheel(int steps)
     {
@@ -177,6 +218,11 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
         if (ctrl && key is OverlayKey.Z or OverlayKey.Y)
         {
             return new SessionResult(Dirty: key == OverlayKey.Z && !shift ? Editor.Undo() : Editor.Redo());
+        }
+
+        if (key == OverlayKey.A && ctrl || key == OverlayKey.Delete && !ctrl)
+        {
+            return Run(key == OverlayKey.A ? OverlayCommand.SelectFullscreen : OverlayCommand.ClearSelection);
         }
 
         if (!ctrl && ToolFor(key) is { } tool && State.Mode == OverlayMode.Selected)
