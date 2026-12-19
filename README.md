@@ -1,4 +1,4 @@
-# Darkshot <img src="assets/logo.svg" alt="" width="32" height="32" align="center">
+# Darkshot <img src="assets/logo.svg" alt="" width="32" height="32" align="top">
 
 A screenshot tool for Windows, inspired by Lightshot but built for performance. It is fully offline, with no upload, account or telemetry, so a screenshot can never be published to the internet by accident.
 
