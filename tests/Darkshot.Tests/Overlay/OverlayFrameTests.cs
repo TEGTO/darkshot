@@ -91,6 +91,24 @@ public sealed class OverlayFrameTests
     }
 
     [Test]
+    public void Build_GroupButtonHeldOpen_NoTooltipOverItsFlyout()
+    {
+        var session = SelectedSession();
+        var button = session.Toolbars!.Area(ToolbarButton.Freehand);
+        session.MouseDown(button.Location + new Size(2, 2));
+        session.HoldElapsed();
+        session.MouseUp(button.Location + new Size(2, 2), shift: false);
+
+        var frame = OverlayFrame.Build(session, Metrics, _ => new Size(60, 20), _ => Monitor);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(frame.FlyoutArea, Is.Not.Null, "the flyout is open");
+            Assert.That(frame.Tooltip, Is.Null);
+        }
+    }
+
+    [Test]
     public void DirtyRects_OnlyBrushMoved_RepaintsJustTheBrush()
     {
         var session = SelectedSession();

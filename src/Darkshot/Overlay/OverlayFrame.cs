@@ -48,7 +48,7 @@ internal sealed record OverlayFrame(
             var cell = new Rectangle(row.X + (index * metrics.ButtonSize), row.Y, metrics.ButtonSize, metrics.ButtonSize);
             tooltip = OverlayLayout.Below(cell, measureLabel(tooltipText), monitorAt(state.Cursor), metrics.Gap);
         }
-        else if (toolbars is not null && hovered is { } button)
+        else if (toolbars is not null && hovered is { } button && flyoutArea is null) // an open flyout would sit under it
         {
             tooltipText = Toolbars.ToolsOf(button).Length > 0 ? Toolbars.Tooltip(button, session.Shown(button)) : Toolbars.Tooltip(button);
             tooltip = toolbars.TooltipFor(button, measureLabel(tooltipText), selection, monitorAt(state.Cursor), metrics.Gap);
