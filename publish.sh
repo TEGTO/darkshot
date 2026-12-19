@@ -45,7 +45,7 @@ echo "    Darkshot.exe: $(( $(stat -c %s "$PUBLISH_DIR/Darkshot.exe") / 1024 )) 
 
 if [[ "$SKIP_TESTS" != "true" ]]; then
   echo "==> Footprint tests against the published exe"
-  dotnet test tests/Darkshot.Perf.Tests/Darkshot.Perf.Tests.csproj -nologo --filter "TestCategory=Footprint" --logger "console;verbosity=detailed"
+  dotnet test tests/Darkshot.Perf.Tests/Darkshot.Perf.Tests.csproj -c Release -nologo --filter "TestCategory=Footprint" --logger "console;verbosity=detailed"
 fi
 
 echo "==> Velopack pack"

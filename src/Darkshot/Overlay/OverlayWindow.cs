@@ -86,7 +86,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
         _metrics = OverlayMetrics.ForDpi(dpi, loupeZoom, loupeSize, showLoupe);
         _crosshair = Crosshair.Create(dpi);
         _renderer = new OverlayRenderer(capture, _metrics, dpi);
-        _state = new OverlayState(new Rectangle(Point.Empty, capture.ScreenBounds.Size), _metrics.HandleSize);
+        _state = new OverlayState(new Rectangle(Point.Empty, capture.ScreenBounds.Size), _metrics.HandleGrab);
         _session = new OverlaySession(_state, new AnnotationEditor(style ?? new AnnotationStyle(), _text.Render), _metrics, MonitorAt);
 
         System.Drawing.Point cursor;

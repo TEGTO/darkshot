@@ -20,6 +20,7 @@ Darkshot is a fast, fully **offline** screenshot tool for Windows. Press PrintSc
 | G3 | Hotkey → overlay visible | < 100 ms (4K, 2 monitors; M2: 51–68 ms on 1× 1080p, 2×4K not yet measured) | `IdleFootprintTests` (real hotkey message to the AOT exe) + `CaptureBenchmarks` |
 | G4 | Memory after capture closes | back to within +1 MB of idle (M8: +0.6 MB after region, fullscreen, window and repeat captures, pin and Options) | `IdleFootprintTests`; every capture ends with an aggressive compacting GC plus a working-set trim, because its multi-MB buffers sit on the large-object heap a normal GC rarely visits |
 | G5 | Binary size | `Darkshot.exe` ≤ 5 MB (M1: 1.3 MB; M8: 1.8 MB) | `IdleFootprintTests` (fails the release above budget) |
+| G6 | Overlay responsiveness | per mouse move incl. repaint (median, Release): ≤ 2 ms drawing a pen, marker or eraser stroke, no growth along a long stroke (last quarter ≤ 2× first + 0.5 ms); ≤ 6.5 ms dragging the selection over drawings (0.9.6: ~0.7–1 ms and ~3.7–5.3 ms on 1920×1200) | `OverlayResponsivenessTests` (fails the release above budget) |
 | G6 | Startup to tray icon | < 150 ms (M1: 45–65 ms warm; M8: 60–68 ms) | `IdleFootprintTests` (second launch; the first is slowed by Defender scanning the new exe) |
 
 ### Non-goals
