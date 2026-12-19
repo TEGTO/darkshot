@@ -1,40 +1,33 @@
-# Regenerates assets/icon.ico, assets/tray.ico and assets/splash.png.
-# Dev-only (uses System.Drawing from Windows PowerShell); the app itself never loads System.Drawing.
+# Regenerates assets/icon.ico, assets/tray.ico and assets/splash.png from assets/logo.svg.
+# Dev-only: Edge renders the SVG (Windows ships no SVG rasterizer), System.Drawing scales it; the app loads neither.
 # Usage: powershell -ExecutionPolicy Bypass -File tools/make-icons.ps1
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
-$assets = Join-Path $PSScriptRoot '..\assets'
-New-Item -ItemType Directory -Force $assets | Out-Null
+$assets = (Resolve-Path (Join-Path $PSScriptRoot '..\assets')).Path
+$edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
+    Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $edge) { throw 'Microsoft Edge is needed to render assets/logo.svg' }
 
-$background = [System.Drawing.Color]::FromArgb(255, 0x1E, 0x1E, 0x24)
-$accent = [System.Drawing.Color]::FromArgb(255, 0x8B, 0x5C, 0xF6)
+# Rendered once, large, then scaled down: Edge's own small renders snap thin strokes unevenly.
+$work = Join-Path ([System.IO.Path]::GetTempPath()) "darkshot-icons-$PID"
+New-Item -ItemType Directory -Force $work | Out-Null
+$svgUrl = ([System.Uri](Join-Path $assets 'logo.svg')).AbsoluteUri
+$page = Join-Path $work 'logo.html'
+Set-Content $page "<!DOCTYPE html><html><body style=`"margin:0;background:transparent`"><img src=`"$svgUrl`" width=`"1024`" height=`"1024`" style=`"display:block`"></body></html>"
+$render = Join-Path $work 'logo.png'
+# Its own process: Edge reports on stderr, which Windows PowerShell would turn into a terminating error.
+Start-Process $edge -Wait -WindowStyle Hidden -ArgumentList @(
+    '--headless=new', '--disable-gpu', '--hide-scrollbars', '--default-background-color=00000000', '--window-size=1024,1024',
+    "`"--user-data-dir=$(Join-Path $work 'profile')`"", "`"--screenshot=$render`"", ([System.Uri]$page).AbsoluteUri)
+if (-not (Test-Path $render)) { throw 'Edge did not render assets/logo.svg' }
+$logo = [System.Drawing.Image]::FromFile($render)
 
-function New-RoundedRect([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
-    $path = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $d = $r * 2
-    $path.AddArc($x, $y, $d, $d, 180, 90)
-    $path.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
-    $path.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90)
-    $path.AddArc($x, $y + $h - $d, $d, $d, 90, 90)
-    $path.CloseFigure()
-    $path
-}
-
-# Logo: dark rounded square with two violet selection corners (top-left, bottom-right).
 function Draw-Logo([System.Drawing.Graphics]$g, [float]$x, [float]$y, [float]$s) {
+    $g.InterpolationMode = 'HighQualityBicubic'
+    $g.PixelOffsetMode = 'HighQuality'
     $g.SmoothingMode = 'AntiAlias'
-    $g.FillPath((New-Object System.Drawing.SolidBrush $background), (New-RoundedRect $x $y $s $s ($s * 0.22)))
-
-    $stroke = [Math]::Max(2, $s * 0.11)
-    $pen = New-Object System.Drawing.Pen $accent, $stroke
-    $pen.StartCap = 'Square'; $pen.EndCap = 'Square'; $pen.LineJoin = 'Miter'
-    $m = $s * 0.24; $arm = $s * 0.26
-    $l = $x + $m; $t = $y + $m; $r = $x + $s - $m; $b = $y + $s - $m
-    $g.DrawLines($pen, [System.Drawing.PointF[]]@(
-        (New-Object System.Drawing.PointF $l, ($t + $arm)), (New-Object System.Drawing.PointF $l, $t), (New-Object System.Drawing.PointF ($l + $arm), $t)))
-    $g.DrawLines($pen, [System.Drawing.PointF[]]@(
-        (New-Object System.Drawing.PointF $r, ($b - $arm)), (New-Object System.Drawing.PointF $r, $b), (New-Object System.Drawing.PointF ($r - $arm), $b)))
+    $g.DrawImage($logo, $x, $y, $s, $s)
 }
 
 function New-LogoPng([int]$size) {
@@ -73,7 +66,7 @@ Write-Ico (Join-Path $assets 'tray.ico') @(16, 20, 24, 32, 40, 48)
 # Installer splash shown by Velopack Setup.exe while it installs.
 $splash = New-Object System.Drawing.Bitmap 480, 300
 $g = [System.Drawing.Graphics]::FromImage($splash)
-$g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = 'AntiAliasGridFit'
+$g.TextRenderingHint = 'AntiAliasGridFit'
 $g.Clear([System.Drawing.Color]::FromArgb(255, 0x14, 0x14, 0x18))
 Draw-Logo $g 190 60 100
 $font = New-Object System.Drawing.Font 'Segoe UI Semibold', 22
@@ -84,4 +77,6 @@ $g.Dispose()
 $splash.Save((Join-Path $assets 'splash.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 $splash.Dispose()
 
-Write-Host "Icons written to $((Resolve-Path $assets).Path)"
+$logo.Dispose()
+Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+Write-Host "Icons written to $assets"
