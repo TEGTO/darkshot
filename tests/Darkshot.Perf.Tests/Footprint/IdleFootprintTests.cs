@@ -40,7 +40,8 @@ public sealed partial class IdleFootprintTests
     private const uint ModControl = 0x2;
     private const uint ModNoRepeat = 0x4000;
     private const uint VkSnapshot = 0x2C;
-    private static readonly TimeSpan MaxInstantCapture = TimeSpan.FromMilliseconds(150);
+    // Hotkey to clipboard varies 95–190 ms on the same machine and build; 250 still catches an extra screen-sized copy.
+    private static readonly TimeSpan MaxInstantCapture = TimeSpan.FromMilliseconds(250);
 
     private const long MaxExeBytes = 5 * 1024 * 1024;
     private Process _app = null!;
