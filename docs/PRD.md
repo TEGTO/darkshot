@@ -172,7 +172,7 @@ One small native dialog, opened from the tray menu:
 |---|---|
 | Windows 11 PrintScreen opens Snipping Tool | First-run balloon with the setting path. Other hotkeys still work. |
 | Elevated (admin) window focused | The hotkey may not fire over it. Documented limitation (fixing it needs UIAccess signing). |
-| Exclusive-fullscreen game | `BitBlt` may return black. Documented. DXGI fallback is a possible v2 item. |
+| Exclusive-fullscreen game | `BitBlt` may return black. Documented. DXGI fallback is a v2 item (§12). |
 | HDR monitor | Capture may look washed out. Documented. |
 | Monitor plugged or unplugged while idle | The next capture re-reads the monitor layout. Nothing is cached. |
 | Monitor change while the overlay is open | Close the overlay safely. |
@@ -220,10 +220,11 @@ Tooling matches the author's other .NET projects:
 
 ## 12. Open questions
 
-- A DXGI capture fallback for exclusive-fullscreen games: v2?
+None.
 
 ### Decided
 
+- A DXGI capture fallback for exclusive-fullscreen games is a v2 item. Lightshot has none either, and loading the GPU driver for it would leave idle memory well over G4 after the first such capture.
 - Fullscreen and Active window captures stay instant: straight to the clipboard, no editor.
 - The magnifier can be turned off, and its zoom and size are configurable (FR-S4).
 - License: MIT.
