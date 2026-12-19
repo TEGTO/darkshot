@@ -284,6 +284,23 @@ public sealed class OverlaySessionTests
     }
 
     [Test]
+    public void Toolbars_WhileDrawing_HiddenAndBackAfterwards()
+    {
+        _session.KeyDown(OverlayKey.R, shift: false, ctrl: false);
+        _session.MouseDown(new Point(600, 500));
+        _session.MouseMove(new Point(650, 540), shift: false);
+        var whileDrawing = _session.Toolbars;
+
+        _session.MouseUp(new Point(650, 540), shift: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(whileDrawing, Is.Null, "nothing over what is being drawn");
+            Assert.That(_session.Toolbars, Is.Not.Null);
+        }
+    }
+
+    [Test]
     public void GroupButton_Click_PicksItsToolAndStartsTheHoldTimer()
     {
         var result = Click(ToolbarButton.Shapes);

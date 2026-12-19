@@ -42,8 +42,10 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
     // Shown briefly in the size label after the wheel changes the stroke width.
     public bool WidthReadout { get; private set; }
 
-    // Hidden while the selection is being created, moved or resized, so they never chase the mouse.
+    // Hidden while the selection is being created, moved or resized, and while drawing or dragging text, as in Lightshot:
+    // they never chase the mouse or sit over what is being drawn.
     public Toolbars? Toolbars => State is { Mode: OverlayMode.Selected, Selection: { Width: > 0, Height: > 0 } selection }
+        && !Editor.IsDrawing && !Editor.IsDraggingText
         ? Toolbars.Place(selection, monitorAt(new Point(selection.Right - 1, selection.Bottom - 1)), metrics.ButtonSize, metrics.Gap)
         : null;
 
