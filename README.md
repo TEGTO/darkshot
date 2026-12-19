@@ -55,18 +55,18 @@ Change hotkeys and other settings via right-click on the tray icon → **Options
 
 ## Compared with Lightshot
 
-Idle in the tray, 30 s after start:
-
 | | Darkshot 1.0.0 | Lightshot 5.5.0.7 |
 |---|---|---|
-| Private memory | 3.6 MB | 28.6 MB |
-| Working set | 12.9 MB | 31.8 MB |
-| Threads | 3 | 9 |
-| Handles | 173 | 249 |
+| Hotkey to selection screen (median of 15) | 61 ms | 91 ms |
+| Memory while selecting (working set) | 61.5 MB | 52.0 MB |
+| Idle private memory | 3.6 MB | 28.7 MB |
+| Idle working set | 12.9 MB | 30.6 MB |
+| Idle working set after a capture | 1.3 MB | 43.2 MB |
+| Idle threads / handles | 3 / 173 | 9 / 249 |
 | Idle CPU | 0 | 0 |
 | Installed app size | 1.9 MB | 4.0 MB |
 
-<sub>For illustration only: a single run on one machine (Windows 11), without proper benchmarking. Both apps are light, and the difference has no noticeable impact on everyday use.</sub>
+<sub>For illustration only: measured on a single machine with simple scripts, not proper benchmarks. Both apps are light and fast, and the difference has no noticeable impact on everyday use.</sub>
 
 ## Build it yourself
 
