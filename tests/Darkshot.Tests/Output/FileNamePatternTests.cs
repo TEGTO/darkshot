@@ -1,4 +1,5 @@
 using Darkshot.Output;
+using Darkshot.Settings;
 
 namespace Darkshot.Tests.Output;
 
@@ -10,7 +11,7 @@ public sealed class FileNamePatternTests
     [Test]
     public void Expand_AllDateTokens_AreZeroPadded()
     {
-        Assert.That(FileNamePattern.Expand("Darkshot_{yyyy}-{MM}-{dd}_{HH}-{mm}-{ss}", Now), Is.EqualTo("Darkshot_2026-03-07_09-05-02"));
+        Assert.That(FileNamePattern.Expand(AppSettings.DefaultFileNamePattern, Now), Is.EqualTo("Screenshot_2026-03-07_09-05-02"));
     }
 
     [Test]
@@ -52,8 +53,8 @@ public sealed class FileNamePatternTests
     [TestCase("")]
     [TestCase("   ")]
     [TestCase("???")]
-    public void UniquePath_NothingLeft_FallsBackToDarkshot(string pattern)
+    public void UniquePath_NothingLeft_FallsBackToScreenshot(string pattern)
     {
-        Assert.That(FileNamePattern.UniquePath(Folder, pattern, Now, ".png", _ => false), Is.EqualTo(@"C:\shots\Darkshot.png"));
+        Assert.That(FileNamePattern.UniquePath(Folder, pattern, Now, ".png", _ => false), Is.EqualTo(@"C:\shots\Screenshot.png"));
     }
 }

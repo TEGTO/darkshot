@@ -7,6 +7,9 @@ namespace Darkshot.Settings;
 // Mapped by hand with JsonDocument/Utf8JsonWriter: JsonSerializer (even source-generated) added ~0.85 MB to the AOT exe.
 internal static class SettingsStore
 {
+    // Settings files from before 0.9.12 store this default even when it was never changed; it moves to the new one.
+    private const string OldDefaultFileNamePattern = "Darkshot_{yyyy}-{MM}-{dd}_{HH}-{mm}-{ss}";
+
     private static readonly JsonDocumentOptions ReadOptions = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
     // Relaxed escaping keeps non-ASCII folder names readable in the file.
@@ -89,7 +92,7 @@ internal static class SettingsStore
             Format = Enum.TryParse<ImageFormat>(Text(json, nameof(AppSettings.Format)), ignoreCase: true, out var format) ? format : defaults.Format,
             JpegQuality = Number(json, nameof(AppSettings.JpegQuality)) ?? defaults.JpegQuality,
             SaveFolder = Text(json, nameof(AppSettings.SaveFolder)) ?? defaults.SaveFolder,
-            FileNamePattern = Text(json, nameof(AppSettings.FileNamePattern)) ?? defaults.FileNamePattern,
+            FileNamePattern = Text(json, nameof(AppSettings.FileNamePattern)) is { } pattern && pattern != OldDefaultFileNamePattern ? pattern : defaults.FileNamePattern,
             AutoSaveOnCopy = Flag(json, nameof(AppSettings.AutoSaveOnCopy)) ?? defaults.AutoSaveOnCopy,
             IncludeCursor = Flag(json, nameof(AppSettings.IncludeCursor)) ?? defaults.IncludeCursor,
             FullscreenAllMonitors = Flag(json, nameof(AppSettings.FullscreenAllMonitors)) ?? defaults.FullscreenAllMonitors,

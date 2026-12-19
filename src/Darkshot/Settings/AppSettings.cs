@@ -20,7 +20,7 @@ internal sealed record AppSettings
     public const int MaxLoupeZoom = 16;
     public const int MinLoupeSize = Overlay.OverlayMetrics.MinLoupeSide;
     public const int MaxLoupeSize = 300;
-    public const string DefaultFileNamePattern = "Darkshot_{yyyy}-{MM}-{dd}_{HH}-{mm}-{ss}";
+    public const string DefaultFileNamePattern = "Screenshot_{yyyy}-{MM}-{dd}_{HH}-{mm}-{ss}";
 
     public static string DefaultSaveFolder { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Darkshot");

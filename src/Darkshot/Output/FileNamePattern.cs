@@ -5,7 +5,7 @@ namespace Darkshot.Output;
 
 internal static class FileNamePattern
 {
-    private const string FallbackName = "Darkshot";
+    private const string FallbackName = "Screenshot";
     private const string CounterToken = "{n}";
 
     // {n} picks the lowest free number; without it, collisions get "_1", "_2"… so nothing is ever overwritten.

@@ -25,6 +25,22 @@ public sealed class SettingsStoreTests
     }
 
     [Test]
+    public void Deserialize_OldDefaultFileName_MovesToTheNewDefault()
+    {
+        var settings = SettingsStore.Deserialize("""{ "FileNamePattern": "Darkshot_{yyyy}-{MM}-{dd}_{HH}-{mm}-{ss}" }""");
+
+        Assert.That(settings!.FileNamePattern, Is.EqualTo("Screenshot_{yyyy}-{MM}-{dd}_{HH}-{mm}-{ss}"));
+    }
+
+    [Test]
+    public void Deserialize_ChangedFileName_IsKept()
+    {
+        var settings = SettingsStore.Deserialize("""{ "FileNamePattern": "Darkshot_{n}" }""");
+
+        Assert.That(settings!.FileNamePattern, Is.EqualTo("Darkshot_{n}"));
+    }
+
+    [Test]
     public void Serialize_Format_IsWrittenAsName()
     {
         Assert.That(SettingsStore.Serialize(new AppSettings { Format = ImageFormat.Bmp }), Does.Contain("\"Format\": \"Bmp\""));
