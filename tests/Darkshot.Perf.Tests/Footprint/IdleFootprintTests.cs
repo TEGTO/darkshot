@@ -1,3 +1,4 @@
+using Darkshot.Capture;
 using Darkshot.TestSupport;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -19,7 +20,9 @@ public sealed partial class IdleFootprintTests
     // Counts until the first frame is on screen: a layered window is painted before it is shown (0.9.9: 80–125 ms).
     private static readonly TimeSpan MaxHotkeyToOverlay = TimeSpan.FromMilliseconds(130);
     private const long MaxGrowthAfterCapture = 1024 * 1024;
-    private const long MaxGrowthPerCopy = 256 * 1024;
+    // Heap use between two readings varies by up to ~1.2 MB; anything really left behind is bigger (a full screen is 9 MB, the test pin 2.7 MB).
+    private const long MaxLeftBehind = 2 * 1024 * 1024;
+    private const long PinBytes = 1000 * 700 * 4;
     private const uint WmHotkey = 0x0312;
     private const uint WmKeyDown = 0x0100;
     private const nuint VkEscape = 0x1B;
@@ -204,7 +207,7 @@ public sealed partial class IdleFootprintTests
             Assert.That(FindWindowW("Darkshot.Overlay", null), Is.EqualTo(nint.Zero), "Enter must copy and close");
             Assert.That(size, Is.EqualTo((100, 50)), "clipboard CF_DIB size");
             // The first copy loads WIC/COM once and keeps it; any growth on later copies would be a leak.
-            Assert.That(afterSecond - afterFirst, Is.LessThanOrEqualTo(MaxGrowthPerCopy), "repeat copy must not grow memory");
+            Assert.That(afterSecond - afterFirst, Is.LessThanOrEqualTo(MaxLeftBehind), "repeat copy must not grow memory");
             Assert.That(afterSecond, Is.LessThanOrEqualTo(MaxIdlePrivateBytes), "G1 budget still holds after copying");
         }
     }
@@ -245,7 +248,9 @@ public sealed partial class IdleFootprintTests
 
         var fullscreen = await HotkeyToClipboardAsync(main, CaptureFullscreenHotkeyId);
         var (Width, Height) = ClipboardDibSize();
+        var expected = CaptureTargets.Window(ScreenGrab.Foreground(), CapturedScreen.VirtualScreen())?.Size; // whatever is in front
         var window = await HotkeyToClipboardAsync(main, CaptureWindowHotkeyId);
+        var windowSize = ClipboardDibSize();
 
         PostMessageW(main, WmHotkey, RepeatRegionHotkeyId, 0);
         var overlay = await WaitForOverlayAsync();
@@ -263,9 +268,17 @@ public sealed partial class IdleFootprintTests
             Assert.That(_app.HasExited, Is.False);
             Assert.That(fullscreen, Is.Not.Null.And.LessThanOrEqualTo(MaxInstantCapture), "fullscreen capture");
             Assert.That(Width, Is.GreaterThanOrEqualTo(640), "a whole monitor");
-            Assert.That(window, Is.Not.Null.And.LessThanOrEqualTo(MaxInstantCapture), "window capture");
+            if (expected is { } size)
+            {
+                Assert.That(window, Is.Not.Null.And.LessThanOrEqualTo(MaxInstantCapture), "window capture");
+                Assert.That(windowSize, Is.EqualTo((size.Width, size.Height)), "the window in front, nothing more or less");
+            }
+            else
+            {
+                Assert.That(window, Is.Null, "nothing capturable in front (desktop or taskbar): nothing captured");
+            }
             Assert.That(repeatSize, Is.EqualTo((100, 50)), "repeat reopens the last region");
-            Assert.That(_app.PrivateMemorySize64 - before, Is.LessThanOrEqualTo(MaxGrowthPerCopy), "instant captures free their bitmap");
+            Assert.That(_app.PrivateMemorySize64 - before, Is.LessThanOrEqualTo(MaxLeftBehind), "instant captures free their bitmap");
         }
     }
 
@@ -276,14 +289,14 @@ public sealed partial class IdleFootprintTests
         _app.Refresh();
         var before = _app.PrivateMemorySize64;
         var overlay = await OpenOverlayAsync();
-        PostMessageW(overlay, WmLButtonDown, MkLButton, Coords(300, 300));
-        PostMessageW(overlay, WmLButtonUp, 0, Coords(600, 500));
+        PostMessageW(overlay, WmLButtonDown, MkLButton, Coords(300, 250));
+        PostMessageW(overlay, WmLButtonUp, 0, Coords(1300, 950)); // 1000×700: big enough that a leaked pin bitmap stands out from heap noise
         await Task.Delay(TimeSpan.FromMilliseconds(200));
 
         // Same placement rule as Toolbars.Place: the actions bar sits right-aligned below the selection.
         var scale = GetDpiForWindow(overlay) / 96.0;
         int button = (int)Math.Round(28 * scale), gap = (int)Math.Round(6 * scale);
-        var pinButton = Coords(600 - (5 * button) + (button * 3 / 2), 500 + gap + (button / 2));
+        var pinButton = Coords(1300 - (5 * button) + (button * 3 / 2), 950 + gap + (button / 2));
         PostMessageW(overlay, WmLButtonDown, MkLButton, pinButton);
         PostMessageW(overlay, WmLButtonUp, 0, pinButton);
 
@@ -304,9 +317,9 @@ public sealed partial class IdleFootprintTests
             Assert.That(_app.HasExited, Is.False);
             Assert.That(pinShown, Is.True, "Pin button opens a pin window");
             Assert.That(FindWindowW("Darkshot.Overlay", null), Is.EqualTo(nint.Zero), "pinning closes the overlay");
-            Assert.That(withPin - before, Is.LessThanOrEqualTo(MaxGrowthAfterCapture), "an open 300×200 pin costs about its pixels");
+            Assert.That(withPin - before, Is.LessThanOrEqualTo(PinBytes + MaxGrowthAfterCapture), "an open 1000×700 pin costs about its pixels");
             Assert.That(pinGone, Is.True, "Esc closes the pin");
-            Assert.That(_app.PrivateMemorySize64 - before, Is.LessThanOrEqualTo(MaxGrowthPerCopy), "a closed pin frees its bitmap");
+            Assert.That(_app.PrivateMemorySize64 - before, Is.LessThanOrEqualTo(MaxLeftBehind), "a closed pin frees its bitmap");
         }
     }
 
@@ -341,7 +354,7 @@ public sealed partial class IdleFootprintTests
             Assert.That(closed, Is.True, "WM_CLOSE closes and disposes Options");
             Assert.That(restoredHotkeyTaken, Is.True, "hotkeys are back after Options closes");
             Assert.That(withOptions - before, Is.LessThanOrEqualTo(MaxGrowthAfterCapture), "an open Options window is cheap");
-            Assert.That(_app.PrivateMemorySize64 - before, Is.LessThanOrEqualTo(MaxGrowthPerCopy), "a closed Options window frees its controls");
+            Assert.That(_app.PrivateMemorySize64 - before, Is.LessThanOrEqualTo(MaxLeftBehind), "a closed Options window frees its controls");
         }
     }
 
