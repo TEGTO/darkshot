@@ -84,6 +84,6 @@ public sealed class SettingsStoreTests
     [Test]
     public void Deserialize_OutOfRange_IsNormalized()
     {
-        Assert.That(SettingsStore.Deserialize("""{ "JpegQuality": 0 }""")!.JpegQuality, Is.EqualTo(AppSettings.MinJpegQuality));
+        Assert.That(SettingsStore.Deserialize("""{ "JpegQuality": -5 }""")!.JpegQuality, Is.EqualTo(AppSettings.MinJpegQuality));
     }
 }

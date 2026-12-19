@@ -41,6 +41,15 @@ public sealed class WicEncoderTests
         Assert.That(high, Has.Length.GreaterThan(low.Length * 2));
     }
 
+    [TestCase(0)]
+    [TestCase(100)]
+    public void Encode_JpegQualityAtTheEnds_IsAccepted(int quality)
+    {
+        var bytes = WicEncoder.Encode(Image, ImageFormat.Jpeg, quality);
+
+        Assert.That(bytes.AsSpan(0, 3).ToArray(), Is.EqualTo(new byte[] { 0xFF, 0xD8, 0xFF }));
+    }
+
     [Test]
     public void Encode_Bmp_KeepsExactPixels()
     {

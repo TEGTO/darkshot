@@ -14,7 +14,7 @@ internal enum ImageFormat
 // Autostart is not here: the HKCU Run key is its only record, so the two can never disagree.
 internal sealed record AppSettings
 {
-    public const int MinJpegQuality = 1;
+    public const int MinJpegQuality = 0;
     public const int MaxJpegQuality = 100;
     public const int MinLoupeZoom = 2;
     public const int MaxLoupeZoom = 16;

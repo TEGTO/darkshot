@@ -22,6 +22,10 @@ internal sealed unsafe class OptionsWindow : IDisposable
     private const int IdBrowse = 10;
     private const int IdFormat = 11;
     private const int IdLoupe = 12;
+    private const int IdQuality = 13;
+    private const uint EmSetSel = 0x00B1;
+    private const uint EmLimitText = 0x00C5;
+    private const uint EnChange = 0x0300;
     private const int IdHotkeyChecks = 20; // + row index
     private const uint ErrorRed = 0x002020C8; // COLORREF #C82020
 
@@ -107,7 +111,8 @@ internal sealed unsafe class OptionsWindow : IDisposable
         Label("Format", margin, y, label);
         _format = Combo(FormatNames, (int)settings.Format, new Rectangle(x, y, 90, 200), IdFormat);
         Label("JPEG quality", x + 90 + (gap * 2), y, 90);
-        _quality = Edit(settings.JpegQuality.ToString(System.Globalization.CultureInfo.InvariantCulture), new Rectangle(x + 190 + (gap * 2), y, 48, 24), (WINDOW_STYLE)0x2000);
+        _quality = Edit(settings.JpegQuality.ToString(System.Globalization.CultureInfo.InvariantCulture), new Rectangle(x + 190 + (gap * 2), y, 48, 24), (WINDOW_STYLE)0x2000, IdQuality);
+        PInvoke.SendMessage(_quality, EmLimitText, 3, 0); // digits only (ES_NUMBER), at most "100"
         y += row;
         Label("Save folder", margin, y, label);
         _folder = Edit(settings.SaveFolder, new Rectangle(x, y, field, 24));
@@ -147,6 +152,8 @@ internal sealed unsafe class OptionsWindow : IDisposable
 
     public HWND Handle => _window.Handle;
 
+    internal HWND QualityBox => _quality;
+
     internal HotkeyBox HotkeyBoxFor(AppCommand command) => _hotkeys[command];
 
     internal HWND HotkeyCheckFor(AppCommand command) => _hotkeyChecks[command];
@@ -166,11 +173,10 @@ internal sealed unsafe class OptionsWindow : IDisposable
     {
         var hotkeys = _hotkeys.Where(h => IsChecked(_hotkeyChecks[h.Key])).ToDictionary(h => h.Key, h => h.Value.Value);
         var format = Selected(_format);
-        _ = int.TryParse(Text(_quality), out var quality);
         var settings = _initial.WithHotkeys(hotkeys) with
         {
             Format = format is >= 0 and < 3 ? (ImageFormat)format : _initial.Format,
-            JpegQuality = Math.Clamp(quality == 0 ? _initial.JpegQuality : quality, AppSettings.MinJpegQuality, AppSettings.MaxJpegQuality),
+            JpegQuality = int.TryParse(Text(_quality), out var quality) ? Math.Clamp(quality, AppSettings.MinJpegQuality, AppSettings.MaxJpegQuality) : _initial.JpegQuality,
             SaveFolder = Text(_folder).Trim(),
             FileNamePattern = Text(_pattern),
             AutoSaveOnCopy = IsChecked(_autoSave),
@@ -281,6 +287,9 @@ internal sealed unsafe class OptionsWindow : IDisposable
             case IdFormat when notification == PInvoke.CBN_SELCHANGE:
                 UpdateQualityEnabled();
                 break;
+            case IdQuality when notification == EnChange:
+                CapQuality();
+                break;
             case IdLoupe:
                 UpdateLoupeEnabled();
                 break;
@@ -288,6 +297,15 @@ internal sealed unsafe class OptionsWindow : IDisposable
                 var command = HotkeyRows[id - IdHotkeyChecks].Command;
                 PInvoke.EnableWindow(_hotkeys[command].Handle, IsChecked(_hotkeyChecks[command]));
                 break;
+        }
+    }
+
+    private void CapQuality()
+    {
+        if (int.TryParse(Text(_quality), out var quality) && quality > AppSettings.MaxJpegQuality)
+        {
+            PInvoke.SetWindowText(_quality, AppSettings.MaxJpegQuality.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            PInvoke.SendMessage(_quality, EmSetSel, 3, 3); // caret after the text, where typing left it
         }
     }
 
@@ -338,8 +356,8 @@ internal sealed unsafe class OptionsWindow : IDisposable
     private void Section(string text, int y) => Child("STATIC", text, 0, new Rectangle(16, y, 300, 24), extra: (WINDOW_STYLE)0x200, font: _bold);
 
     // ES_AUTOHSCROLL (0x80) lets long paths scroll inside the box.
-    private HWND Edit(string text, Rectangle bounds, WINDOW_STYLE extra = 0) =>
-        Child("EDIT", text, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)0x0080 | extra, bounds, exStyle: WINDOW_EX_STYLE.WS_EX_CLIENTEDGE);
+    private HWND Edit(string text, Rectangle bounds, WINDOW_STYLE extra = 0, int id = 0) =>
+        Child("EDIT", text, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)0x0080 | extra, bounds, id, exStyle: WINDOW_EX_STYLE.WS_EX_CLIENTEDGE);
 
     // CBS_DROPDOWNLIST = 3; the height is that of the open list.
     private HWND Combo(IEnumerable<string> items, int selected, Rectangle bounds, int id = 0)

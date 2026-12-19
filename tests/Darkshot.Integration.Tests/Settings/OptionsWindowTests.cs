@@ -29,6 +29,12 @@ public sealed partial class OptionsWindowTests
     [TearDown]
     public void TearDown() => _window.Dispose();
 
+    private static string Text(HWND control)
+    {
+        Span<char> buffer = new char[PInvoke.GetWindowTextLength(control) + 1];
+        return new string(buffer[..PInvoke.GetWindowText(control, buffer)]);
+    }
+
     [Test]
     public void Read_Untouched_ReturnsInitialValues()
     {
@@ -38,6 +44,20 @@ public sealed partial class OptionsWindowTests
         {
             Assert.That(choice.Settings, Is.EqualTo(new AppSettings { Format = ImageFormat.Jpeg, JpegQuality = 70, SaveFolder = @"D:\Shots", IncludeCursor = true, RepeatHotkey = string.Empty }));
             Assert.That(choice.Autostart, Is.True);
+        }
+    }
+
+    [TestCase("250", "100", 100)]
+    [TestCase("0", "0", 0)]
+    [TestCase("", "", 70)]
+    public void QualityBox_Typed_CappedAt100(string typed, string shown, int saved)
+    {
+        PInvoke.SetWindowText(_window.QualityBox, typed);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Text(_window.QualityBox), Is.EqualTo(shown));
+            Assert.That(_window.Read().Settings.JpegQuality, Is.EqualTo(saved), "empty keeps the old value");
         }
     }
 
