@@ -362,7 +362,22 @@ internal sealed unsafe class OverlayRenderer : IDisposable
             Fill(dc, new Rectangle(view.X, view.Y + (i * zoom), side, 1), _grid);
         }
 
-        Frame(dc, new Rectangle(view.X + ((cells / 2) * zoom), view.Y + ((cells / 2) * zoom), zoom + 1, zoom + 1), _accent);
+        // The cursor's row and column in accent, so the eye finds its cell from the loupe's edges; the cell itself gets a
+        // 2 px ring with a dark outline, since a lone 1 px violet line is lost on white.
+        var cursorCell = new Rectangle(view.X + ((cells / 2) * zoom), view.Y + ((cells / 2) * zoom), zoom + 1, zoom + 1);
+        foreach (var edge in new[] { cursorCell.Left, cursorCell.Right - 1 })
+        {
+            Fill(dc, new Rectangle(edge, view.Y, 1, side), _accent);
+        }
+
+        foreach (var edge in new[] { cursorCell.Top, cursorCell.Bottom - 1 })
+        {
+            Fill(dc, new Rectangle(view.X, edge, side, 1), _accent);
+        }
+
+        Frame(dc, Rectangle.Inflate(cursorCell, 2, 2), _panel);
+        Frame(dc, Rectangle.Inflate(cursorCell, 1, 1), _accent);
+        Frame(dc, cursorCell, _accent);
         Frame(dc, view, _accent);
 
         var info = new Rectangle(loupe.X, loupe.Y + side, side, loupe.Height - side);
