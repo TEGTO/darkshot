@@ -48,6 +48,7 @@ public sealed class ScreenGrabTests
 
         var without = ScreenGrab.Grab(area, includeCursor: false);
         var with = ScreenGrab.Grab(area, includeCursor: true);
+        Assume.That((ScreenGrab.CursorPosition(), CursorShowing()), Is.EqualTo((cursor, true)), "the real mouse moved or the pointer hid meanwhile");
 
         Assert.That(with.Pixels.Zip(without.Pixels).Count(p => p.First != p.Second), Is.GreaterThan(20), "cursor pixels differ");
     }
