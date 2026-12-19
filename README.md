@@ -66,6 +66,8 @@ Change hotkeys and other settings via right-click on the tray icon → **Options
 | Idle CPU | 0 | 0 |
 | Installed app size | 1.9 MB | 4.0 MB |
 
+Memory while selecting is higher in Darkshot because it keeps extra screen copies for faster drawing, and frees them on close.
+
 <sub>For illustration only: measured on a single machine with simple scripts, not proper benchmarks. Both apps are light and fast, and the difference has no noticeable impact on everyday use.</sub>
 
 ## Build it yourself
