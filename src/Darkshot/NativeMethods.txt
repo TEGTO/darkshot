@@ -40,6 +40,7 @@ DispatchMessage
 DLG_BUTTON_CHECK_STATE
 DrawIconEx
 DrawText
+DwmFlush
 DwmGetWindowAttribute
 Ellipse
 EmptyClipboard
@@ -74,6 +75,7 @@ GetSysColor
 GetSysColorBrush
 GetSystemMetrics
 GetSystemMetricsForDpi
+GetTextExtentExPointW
 GetTextExtentPoint32W
 GetUpdateRgn
 GetWindowLongPtr
@@ -129,6 +131,7 @@ SetBkMode
 SetCapture
 SetCaretPos
 SetClipboardData
+SetCurrentProcessExplicitAppUserModelID
 SetCursor
 SetFocus
 SetForegroundWindow

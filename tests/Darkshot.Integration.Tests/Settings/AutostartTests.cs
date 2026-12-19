@@ -4,7 +4,7 @@ using Microsoft.Win32;
 
 namespace Darkshot.Integration.Tests.Settings;
 
-// Real HKCU Run key, under a test-only value name so the installed app's own entry is never touched.
+// Real HKCU keys, under test-only names so the installed app's own entries are never touched.
 [NonParallelizable]
 public sealed class AutostartTests
 {
@@ -12,9 +12,33 @@ public sealed class AutostartTests
     private const string ExePath = @"C:\Program Files\Darkshot Test\Darkshot.exe";
     private const string Install = "--veloapp-install";
     private readonly Autostart _autostart = new("Darkshot.IntegrationTests");
+    private readonly AppIdentity _identity = new("Darkshot.IntegrationTests");
 
     [TearDown]
-    public void TearDown() => _autostart.Disable();
+    public void TearDown()
+    {
+        _autostart.Disable();
+        _identity.Unregister();
+    }
+
+    [TestCase("--veloapp-install")]
+    [TestCase("--veloapp-updated")]
+    public void Handle_InstallOrUpdate_RegistersTrayIconBesideExe(string hook)
+    {
+        InstallerHooks.Handle([hook], _autostart, _identity, ExePath, settingsExist: true);
+
+        Assert.That(_identity.IconPath, Is.EqualTo(@"C:\Program Files\Darkshot Test\tray.ico"));
+    }
+
+    [Test]
+    public void Handle_Uninstall_RemovesIdentity()
+    {
+        _identity.Register(@"C:\x\tray.ico");
+
+        InstallerHooks.Handle(["--veloapp-uninstall"], _autostart, _identity, ExePath, settingsExist: true);
+
+        Assert.That(_identity.IconPath, Is.Null);
+    }
 
     [Test]
     public void Enable_WritesQuotedPath()
@@ -44,7 +68,7 @@ public sealed class AutostartTests
     [TestCase(true, false)]
     public void Handle_Install_EnablesOnlyOnFirstInstall(bool settingsExist, bool enabled)
     {
-        InstallerHooks.Handle([Install], _autostart, ExePath, settingsExist);
+        InstallerHooks.Handle([Install], _autostart, _identity, ExePath, settingsExist);
 
         Assert.That(_autostart.IsEnabled(), Is.EqualTo(enabled));
     }
@@ -54,7 +78,7 @@ public sealed class AutostartTests
     {
         _autostart.Enable(ExePath);
 
-        InstallerHooks.Handle(["--veloapp-uninstall"], _autostart, ExePath, settingsExist: true);
+        InstallerHooks.Handle(["--veloapp-uninstall"], _autostart, _identity, ExePath, settingsExist: true);
 
         Assert.That(_autostart.IsEnabled(), Is.False);
     }
@@ -74,7 +98,7 @@ public sealed class AutostartTests
     [TestCase("--veloapp-obsolete")]
     public void Handle_Update_KeepsUserChoice(string hook)
     {
-        InstallerHooks.Handle([hook], _autostart, ExePath, settingsExist: false);
+        InstallerHooks.Handle([hook], _autostart, _identity, ExePath, settingsExist: false);
 
         Assert.That(_autostart.IsEnabled(), Is.False);
     }

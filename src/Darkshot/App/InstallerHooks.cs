@@ -12,23 +12,35 @@ internal static class InstallerHooks
 
     // "Start with Windows" defaults to on (PRD §4.8), but only installs touch the registry, never dev builds.
     // A reinstall or update keeps the user's choice: once Options was saved, a settings file exists.
-    public static void Handle(string[] args, Autostart autostart, string exePath, bool settingsExist)
+    // The identity is (re)registered on every install and update so its icon path follows the install folder.
+    public static void Handle(string[] args, Autostart autostart, AppIdentity identity, string exePath, bool settingsExist)
     {
         try
         {
             switch (args[0][Prefix.Length..])
             {
-                case "install" when !settingsExist:
-                    autostart.Enable(exePath);
+                case "install":
+                    identity.Register(TrayIconPath(exePath));
+                    if (!settingsExist)
+                    {
+                        autostart.Enable(exePath);
+                    }
+
+                    break;
+                case "updated":
+                    identity.Register(TrayIconPath(exePath));
                     break;
                 case "uninstall":
                     autostart.Disable();
+                    identity.Unregister();
                     break;
             }
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
         {
-            // Autostart is a convenience; it must never make the installer report a failure.
+            // Autostart and the icon are conveniences; they must never make the installer report a failure.
         }
     }
+
+    public static string TrayIconPath(string exePath) => Path.Combine(Path.GetDirectoryName(exePath)!, "tray.ico");
 }

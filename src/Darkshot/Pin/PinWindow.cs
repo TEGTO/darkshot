@@ -1,8 +1,8 @@
-using System.Drawing;
 using Darkshot.Annotations;
 using Darkshot.Native;
 using Darkshot.Output;
 using Darkshot.Overlay;
+using System.Drawing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
@@ -11,28 +11,71 @@ using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Darkshot.Pin;
 
-// Where things go inside a pin: a 1 px accent border around the image, the × in the image's top-right corner.
-internal sealed record PinLayout(Size Image, int CloseSize, int CloseMargin)
+internal enum PinAction
+{
+    Edit,
+    Copy,
+    Save,
+    Close,
+}
+
+// Where things go inside a pin: a 1 px accent border around the image, the buttons in the image's top-right corner.
+internal sealed record PinLayout(Size Image, int ButtonSize, int Margin)
 {
     public const int Border = 1;
 
+    public static readonly PinAction[] Actions = [PinAction.Edit, PinAction.Copy, PinAction.Save, PinAction.Close];
+
     public Size Window => new(Image.Width + (2 * Border), Image.Height + (2 * Border));
 
-    // Clamped so a tiny pin still has its × fully inside.
-    public Rectangle Close => new(
-        Math.Max(Border, Window.Width - Border - CloseMargin - CloseSize),
-        Border + Math.Min(CloseMargin, Math.Max(0, Image.Height - CloseSize)),
-        CloseSize,
-        CloseSize);
+    public Rectangle Close => Buttons().First(b => b.Action == PinAction.Close).Area;
+
+    // Everything the buttons cover, for repainting on hover.
+    public Rectangle Strip => Buttons().Select(b => b.Area).Aggregate(Rectangle.Union);
 
     // The image keeps the exact screen position it was captured from; the border sits just outside it.
     public static Point WindowLocation(Point imageOnScreen) => new(imageOnScreen.X - Border, imageOnScreen.Y - Border);
 
-    // Everything but the visible × is a caption, so Windows itself handles the drag.
-    public bool IsClose(Point client, bool hovered) => hovered && Close.Contains(client);
+    // Right to left from the corner; a pin too narrow for all of them drops buttons from the left, never the ×,
+    // which is clamped so it stays fully inside even a tiny pin.
+    public IEnumerable<(PinAction Action, Rectangle Area)> Buttons()
+    {
+        var top = Border + Math.Min(Margin, Math.Max(0, Image.Height - ButtonSize));
+        var right = Window.Width - Border - Margin;
+        for (var i = 0; i < Actions.Length; i++)
+        {
+            var x = right - ((i + 1) * ButtonSize);
+            if (x < Border && i > 0)
+            {
+                yield break;
+            }
+
+            yield return (Actions[^(i + 1)], new Rectangle(Math.Max(Border, x), top, ButtonSize, ButtonSize));
+        }
+    }
+
+    // Everything but the visible buttons is a caption, so Windows itself handles the drag.
+    public PinAction? ButtonAt(Point client, bool hovered)
+    {
+        if (!hovered)
+        {
+            return null;
+        }
+
+        foreach (var (action, area) in Buttons())
+        {
+            if (area.Contains(client))
+            {
+                return action;
+            }
+        }
+
+        return null;
+    }
 }
 
-// A borderless, always-on-top copy of a capture at 1:1 physical pixels. Move, close, nothing else (FR-P).
+// A borderless, always-on-top copy of a capture at 1:1 physical pixels. Move it, or on hover: edit it again in the
+// overlay, copy, save or close it (FR-P).
 internal sealed unsafe class PinWindow : IDisposable
 {
     private const uint Accent = 0x00F65C8B;  // COLORREF #8B5CF6
@@ -44,17 +87,18 @@ internal sealed unsafe class PinWindow : IDisposable
 
     private readonly NativeWindow _window;
     private readonly DibSurface _image;
-    private readonly DibSurface _closeButton;
+    private readonly Dictionary<PinAction, DibSurface> _buttons;
     private readonly HBRUSH _accent;
     private readonly PinLayout _layout;
-    private readonly Action<PinWindow> _onClosed;
+    private readonly Action<PinWindow, PinAction> _onAction;
     private bool _hovered;
     private bool _closed;
     private bool _disposed;
 
-    public PinWindow(RasterImage image, Point imageOnScreen, Action<PinWindow> onClosed)
+    // Close hides the pin first; the owner disposes it when told, outside this window procedure.
+    public PinWindow(RasterImage image, Point imageOnScreen, Action<PinWindow, PinAction> onAction)
     {
-        _onClosed = onClosed;
+        _onAction = onAction;
         _image = new DibSurface(new Size(image.Width, image.Height));
         image.Pixels.CopyTo(_image.Pixels());
 
@@ -69,7 +113,7 @@ internal sealed unsafe class PinWindow : IDisposable
         var dpi = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 14393) ? PInvoke.GetDpiForWindow(_window.Handle) : 96u;
         var metrics = OverlayMetrics.ForDpi(dpi);
         _layout = new PinLayout(new Size(image.Width, image.Height), metrics.ButtonSize * 3 / 4, metrics.Gap);
-        _closeButton = RenderCloseButton(_layout.CloseSize);
+        _buttons = PinLayout.Actions.ToDictionary(a => a, a => RenderButton(a, _layout.ButtonSize));
         _accent = PInvoke.CreateSolidBrush(new COLORREF(Accent));
     }
 
@@ -78,6 +122,21 @@ internal sealed unsafe class PinWindow : IDisposable
     internal bool Hovered => _hovered;
 
     internal PinLayout Layout => _layout;
+
+    // Where the image is now: the pin may have been dragged away from where it was captured.
+    public Point ImageOnScreen
+    {
+        get
+        {
+            RECT window;
+            PInvoke.GetWindowRect(_window.Handle, &window);
+            return new Point(window.left + PinLayout.Border, window.top + PinLayout.Border);
+        }
+    }
+
+    public RasterImage Snapshot() => RasterImage.Crop(_image.Pixels(), _layout.Image.Width, new Rectangle(Point.Empty, _layout.Image));
+
+    public void Hide() => PInvoke.ShowWindow(_window.Handle, SHOW_WINDOW_CMD.SW_HIDE);
 
     public void Show()
     {
@@ -95,17 +154,28 @@ internal sealed unsafe class PinWindow : IDisposable
         _disposed = true;
         _window.Dispose();
         _image.Dispose();
-        _closeButton.Dispose();
+        foreach (var button in _buttons.Values)
+        {
+            button.Dispose();
+        }
+
         PInvoke.DeleteObject(new HGDIOBJ(_accent.Value));
     }
 
-    private static DibSurface RenderCloseButton(int size)
+    private static DibSurface RenderButton(PinAction action, int size)
     {
+        var icon = action switch
+        {
+            PinAction.Edit => ToolbarButton.Pen,
+            PinAction.Copy => ToolbarButton.Copy,
+            PinAction.Save => ToolbarButton.Save,
+            _ => ToolbarButton.Close,
+        };
         var surface = new DibSurface(new Size(size, size));
         var pixels = surface.Pixels();
         pixels.Fill(PanelRgb);
         var canvas = new Canvas(pixels, size, size, size, Point.Empty, new Rectangle(0, 0, size, size));
-        foreach (var glyph in ToolbarIcons.For(ToolbarButton.Close, new Rectangle(0, 0, size, size), IconRgb))
+        foreach (var glyph in ToolbarIcons.For(icon, new Rectangle(0, 0, size, size), IconRgb))
         {
             Rasterizer.Draw(canvas, glyph);
         }
@@ -123,7 +193,7 @@ internal sealed unsafe class PinWindow : IDisposable
             case PInvoke.WM_ERASEBKGND:
                 return 1;
             case PInvoke.WM_NCHITTEST:
-                return _layout.IsClose(ToClient(lParam), _hovered) ? HitClient : HitCaption;
+                return _layout.ButtonAt(ToClient(lParam), _hovered) is null ? HitCaption : HitClient;
             case PInvoke.WM_NCMOUSEMOVE:
                 Hover(TRACKMOUSEEVENT_FLAGS.TME_LEAVE | TRACKMOUSEEVENT_FLAGS.TME_NONCLIENT);
                 return 0;
@@ -132,21 +202,24 @@ internal sealed unsafe class PinWindow : IDisposable
                 return 0;
             case PInvoke.WM_NCMOUSELEAVE:
             case PInvoke.WM_MOUSELEAVE:
-                // Moving between the caption area and the × fires a leave too; only a real exit hides the ×.
+                // Moving between the caption area and a button fires a leave too; only a real exit hides the buttons.
                 if (!CursorInside())
                 {
                     SetHovered(false);
                 }
 
                 return 0;
-            case PInvoke.WM_LBUTTONUP when _layout.IsClose(PointFrom(lParam), _hovered):
+            case PInvoke.WM_LBUTTONUP when _layout.ButtonAt(PointFrom(lParam), _hovered) is { } action and not PinAction.Close:
+                _onAction(this, action);
+                return 0;
+            case PInvoke.WM_LBUTTONUP when _layout.ButtonAt(PointFrom(lParam), _hovered) == PinAction.Close:
             case PInvoke.WM_NCLBUTTONDBLCLK:
             case PInvoke.WM_LBUTTONDBLCLK:
             case PInvoke.WM_KEYDOWN when (ushort)wParam.Value == VkEscape:
                 Close();
                 return 0;
             case PInvoke.WM_CONTEXTMENU:
-                return 0; // no system menu on right-click: move and close only
+                return 0; // no system menu on right-click
             case PInvoke.WM_DPICHANGED:
                 return 0; // keep 1:1 physical pixels instead of the suggested rescale
             default:
@@ -188,8 +261,8 @@ internal sealed unsafe class PinWindow : IDisposable
         }
 
         _hovered = hovered;
-        var close = _layout.Close;
-        var rect = new RECT { left = close.Left, top = close.Top, right = close.Right, bottom = close.Bottom };
+        var strip = _layout.Strip;
+        var rect = new RECT { left = strip.Left, top = strip.Top, right = strip.Right, bottom = strip.Bottom };
         PInvoke.InvalidateRect(_window.Handle, &rect, false);
     }
 
@@ -203,7 +276,7 @@ internal sealed unsafe class PinWindow : IDisposable
 
         _closed = true;
         PInvoke.ShowWindow(_window.Handle, SHOW_WINDOW_CMD.SW_HIDE);
-        _onClosed(this);
+        _onAction(this, PinAction.Close);
     }
 
     private void Paint()
@@ -213,11 +286,13 @@ internal sealed unsafe class PinWindow : IDisposable
         var size = _layout.Window;
         PInvoke.BitBlt(dc, PinLayout.Border, PinLayout.Border, _layout.Image.Width, _layout.Image.Height, _image.Dc, 0, 0, ROP_CODE.SRCCOPY);
         var frame = new RECT { right = size.Width, bottom = size.Height };
-        PInvoke.FrameRect(dc, &frame, _accent);
+        _ = PInvoke.FrameRect(dc, &frame, _accent);
         if (_hovered)
         {
-            var close = _layout.Close;
-            PInvoke.BitBlt(dc, close.X, close.Y, close.Width, close.Height, _closeButton.Dc, 0, 0, ROP_CODE.SRCCOPY);
+            foreach (var (action, area) in _layout.Buttons())
+            {
+                PInvoke.BitBlt(dc, area.X, area.Y, area.Width, area.Height, _buttons[action].Dc, 0, 0, ROP_CODE.SRCCOPY);
+            }
         }
 
         PInvoke.EndPaint(_window.Handle, &paint);

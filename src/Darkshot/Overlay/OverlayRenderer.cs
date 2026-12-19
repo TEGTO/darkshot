@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Drawing;
 using Darkshot.Annotations;
 using Darkshot.Capture;
@@ -18,6 +19,7 @@ internal sealed unsafe class OverlayRenderer : IDisposable
     private const uint Active = 0x00503A3B;    // #3B3A50, selected tool
     private const uint Hover = 0x0036302E;     // #2E3036
     private const uint AccentRgb = 0x8B5CF6;   // rasterizer colours are 0xRRGGBB
+    private const float SelectionOpacity = 0.45f;
     private const uint IconRgb = 0xE6E6EB;
 
     private readonly CapturedScreen _capture;
@@ -86,10 +88,32 @@ internal sealed unsafe class OverlayRenderer : IDisposable
         if (!bits.IsEmpty && session.Editor.All.Any())
         {
             PInvoke.GdiFlush(); // the blits must land before the rasterizer writes over them
-            var canvas = new Canvas(bits, clip.Width, clip.Height, stride, clip.Location, clip);
-            foreach (var shape in session.Editor.All)
+            var under = session.Editor.All.Any(s => s.Tool == Tool.Eraser) ? ArrayPool<uint>.Shared.Rent(bits.Length) : null;
+            try
             {
-                Rasterizer.Draw(canvas, shape);
+                if (under is not null)
+                {
+                    bits.CopyTo(under);
+                }
+
+                var canvas = new Canvas(bits, clip.Width, clip.Height, stride, clip.Location, clip, under.AsSpan(0, under is null ? 0 : bits.Length));
+                foreach (var shape in session.Editor.All)
+                {
+                    // Under the text, so the selected letters stay readable.
+                    if (ReferenceEquals(shape, session.Editor.Current) && session.Editor.Highlight is { } highlight)
+                    {
+                        Rasterizer.Fill(canvas, highlight, AccentRgb, SelectionOpacity);
+                    }
+
+                    Rasterizer.Draw(canvas, shape);
+                }
+            }
+            finally
+            {
+                if (under is not null)
+                {
+                    ArrayPool<uint>.Shared.Return(under);
+                }
             }
         }
 
@@ -99,6 +123,11 @@ internal sealed unsafe class OverlayRenderer : IDisposable
             if (state.Mode != OverlayMode.Creating)
             {
                 PaintHandles(dc, framed);
+            }
+
+            if (session.Editor.TextBox is { } box)
+            {
+                Frame(dc, box, _accent);
             }
 
             if (session.Editor.Caret is { } caret)

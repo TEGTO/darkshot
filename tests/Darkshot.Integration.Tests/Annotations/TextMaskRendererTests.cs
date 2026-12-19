@@ -13,6 +13,20 @@ public sealed class TextMaskRendererTests
     public void TearDown() => _renderer.Dispose();
 
     [Test]
+    public void Render_Text_AdvancesGrowPerCharacterUpToTheWidth()
+    {
+        var mask = _renderer.Render("Wil", 24);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(mask.Advances, Has.Length.EqualTo(3));
+            Assert.That(mask.Advances, Is.Ordered.Ascending);
+            Assert.That(mask.Advances![0], Is.GreaterThan(mask.Advances[1] - mask.Advances[0]), "W is wider than i");
+            Assert.That(mask.Advances[^1], Is.InRange(mask.Width - 3, mask.Width + 3));
+        }
+    }
+
+    [Test]
     public void Render_Text_HasSolidAndEmptyAndAntiAliasedPixels()
     {
         var mask = _renderer.Render("Hello", 24);

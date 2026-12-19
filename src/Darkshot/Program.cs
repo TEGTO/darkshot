@@ -12,7 +12,7 @@ internal static class Program
         // Must come first: the installer blocks until a hook invocation exits.
         if (InstallerHooks.IsHook(args))
         {
-            InstallerHooks.Handle(args, new Autostart(), Environment.ProcessPath!, File.Exists(SettingsStore.DefaultPath));
+            InstallerHooks.Handle(args, new Autostart(), new AppIdentity(), Environment.ProcessPath!, File.Exists(SettingsStore.DefaultPath));
             return 0;
         }
 
@@ -21,6 +21,8 @@ internal static class Program
         {
             return 0;
         }
+
+        new AppIdentity().Apply(); // before the tray icon exists, so its notifications carry the identity
 
 #if DEBUG
         var log = FileLog.Create(AppPaths.LogDirectory, LogLevel.Information, DateTime.Now);

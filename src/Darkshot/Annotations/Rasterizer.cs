@@ -4,17 +4,21 @@ using System.Drawing;
 namespace Darkshot.Annotations;
 
 // A BGRA pixel buffer seen through screen coordinates: pixel (0, 0) sits at Origin, rows are Stride pixels apart.
+// Background, laid out the same, is what lay there before any annotation: the eraser paints it back.
 internal readonly ref struct Canvas
 {
-    public Canvas(Span<uint> pixels, int width, int height, int stride, Point origin, Rectangle clip)
+    public Canvas(Span<uint> pixels, int width, int height, int stride, Point origin, Rectangle clip, ReadOnlySpan<uint> background = default)
     {
         Pixels = pixels;
+        Background = background;
         Stride = stride;
         Origin = origin;
         Clip = Rectangle.Intersect(clip, new Rectangle(origin, new Size(width, height)));
     }
 
     public Span<uint> Pixels { get; }
+
+    public ReadOnlySpan<uint> Background { get; }
 
     public int Stride { get; }
 
@@ -30,7 +34,7 @@ internal static class Rasterizer
     public static void Draw(Canvas canvas, Shape shape)
     {
         var area = Rectangle.Intersect(ShapeGeometry.Bounds(shape), canvas.Clip);
-        if (area.IsEmpty)
+        if (area.IsEmpty || (shape.Tool == Tool.Eraser && canvas.Background.IsEmpty))
         {
             return;
         }
@@ -41,7 +45,14 @@ internal static class Rasterizer
             var mask = new Mask(buffer.AsSpan(0, area.Width * area.Height), area);
             mask.Coverage.Clear();
             Fill(mask, shape);
-            Blend(canvas, mask, shape.Color, ShapeGeometry.Opacity(shape));
+            if (shape.Tool == Tool.Eraser)
+            {
+                Restore(canvas, mask);
+            }
+            else
+            {
+                Blend(canvas, mask, shape.Color, ShapeGeometry.Opacity(shape));
+            }
         }
         finally
         {
@@ -171,6 +182,45 @@ internal static class Rasterizer
             }
         }
     }
+
+    public static void Fill(Canvas canvas, Rectangle area, uint color, float opacity)
+    {
+        var box = Rectangle.Intersect(area, canvas.Clip);
+        var a = (int)(opacity * 255);
+        var solid = color | 0xFF000000;
+        for (var y = box.Top; y < box.Bottom; y++)
+        {
+            var row = canvas.Pixels.Slice(((y - canvas.Origin.Y) * canvas.Stride) + (box.Left - canvas.Origin.X), box.Width);
+            for (var x = 0; x < row.Length; x++)
+            {
+                row[x] = Mix(row[x], solid, a);
+            }
+        }
+    }
+
+    private static void Restore(Canvas canvas, Mask mask)
+    {
+        var area = mask.Area;
+        for (var y = area.Top; y < area.Bottom; y++)
+        {
+            var start = ((y - canvas.Origin.Y) * canvas.Stride) + (area.Left - canvas.Origin.X);
+            var row = canvas.Pixels.Slice(start, area.Width);
+            var under = canvas.Background.Slice(start, area.Width);
+            var coverage = mask.Coverage.Slice((y - area.Top) * area.Width, area.Width);
+            for (var x = 0; x < row.Length; x++)
+            {
+                if (coverage[x] != 0)
+                {
+                    row[x] = Mix(row[x], under[x], coverage[x]);
+                }
+            }
+        }
+    }
+
+    private static uint Mix(uint dst, uint src, int alpha) => (dst & 0xFF000000)
+        | ((uint)Mix((int)(dst >> 16) & 0xFF, (int)(src >> 16) & 0xFF, alpha) << 16)
+        | ((uint)Mix((int)(dst >> 8) & 0xFF, (int)(src >> 8) & 0xFF, alpha) << 8)
+        | (uint)Mix((int)dst & 0xFF, (int)src & 0xFF, alpha);
 
     // All-positive form: exact at alpha 0 and 255 (a signed difference would truncate towards zero).
     private static int Mix(int dst, int src, int alpha) => ((dst * (255 - alpha)) + (src * alpha) + 127) / 255;

@@ -17,14 +17,23 @@ public sealed class PinWindowTests
     private static readonly Point Where = new(200, 150);
 
     private readonly List<PinWindow> _closed = [];
+    private readonly List<PinAction> _actions = [];
     private PinWindow _pin = null!;
 
     [SetUp]
     public void SetUp()
     {
         _closed.Clear();
+        _actions.Clear();
         var image = new RasterImage(120, 80, Enumerable.Repeat(0xFF000000 | Teal, 120 * 80).ToArray());
-        _pin = new PinWindow(image, Where, _closed.Add);
+        _pin = new PinWindow(image, Where, (pin, action) =>
+        {
+            _actions.Add(action);
+            if (action == PinAction.Close)
+            {
+                _closed.Add(pin);
+            }
+        });
     }
 
     [TearDown]
@@ -69,6 +78,34 @@ public sealed class PinWindowTests
         Send(PInvoke.WM_LBUTTONUP, 0, Coords(close.X + 3, close.Y + 3));
 
         Assert.That(_closed, Is.EqualTo(new[] { _pin }));
+    }
+
+    [Test]
+    public void CopyButtonClick_ReportsCopyAndKeepsThePin()
+    {
+        Send(PInvoke.WM_NCMOUSEMOVE, 0, 0);
+        var copy = _pin.Layout.Buttons().Single(b => b.Action == PinAction.Copy).Area;
+
+        Send(PInvoke.WM_LBUTTONUP, 0, Coords(copy.X + 3, copy.Y + 3));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_actions, Is.EqualTo(new[] { PinAction.Copy }));
+            Assert.That(_closed, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void Snapshot_IsTheImageAtWhereItSits()
+    {
+        var image = _pin.Snapshot();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((image.Width, image.Height), Is.EqualTo((120, 80)));
+            Assert.That(image.Pixels, Is.All.EqualTo(0xFF000000 | Teal));
+            Assert.That(_pin.ImageOnScreen, Is.EqualTo(Where));
+        }
     }
 
     [TestCase(0x0100u, 0x1Bu)] // WM_KEYDOWN Esc

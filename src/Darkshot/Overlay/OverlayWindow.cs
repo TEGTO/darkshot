@@ -30,12 +30,16 @@ internal sealed unsafe class OverlayWindow : IDisposable
         [0x08] = OverlayKey.Backspace,
         [0x0D] = OverlayKey.Enter,
         [0x1B] = OverlayKey.Escape,
+        [0x23] = OverlayKey.End,
+        [0x24] = OverlayKey.Home,
         [0x25] = OverlayKey.Left,
         [0x26] = OverlayKey.Up,
         [0x27] = OverlayKey.Right,
         [0x28] = OverlayKey.Down,
+        [0x2E] = OverlayKey.Delete,
         ['A'] = OverlayKey.A,
         ['C'] = OverlayKey.C,
+        ['E'] = OverlayKey.E,
         ['L'] = OverlayKey.L,
         ['M'] = OverlayKey.M,
         ['P'] = OverlayKey.P,
@@ -120,7 +124,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
     public RasterImage Crop(Rectangle area)
     {
         var image = RasterImage.Crop(_capture.OriginalPixels(), _capture.ScreenBounds.Width, area);
-        var canvas = new Canvas(image.Pixels, image.Width, image.Height, image.Width, area.Location, area);
+        var under = _session.Editor.Shapes.Any(s => s.Tool == Tool.Eraser) ? (uint[])image.Pixels.Clone() : [];
+        var canvas = new Canvas(image.Pixels, image.Width, image.Height, image.Width, area.Location, area, under);
         foreach (var shape in _session.Editor.Shapes)
         {
             Rasterizer.Draw(canvas, shape);
@@ -235,6 +240,12 @@ internal sealed unsafe class OverlayWindow : IDisposable
         if (_session.Toolbars?.Contains(point) == true)
         {
             return PInvoke.IDC_ARROW;
+        }
+
+        var editor = _session.Editor;
+        if (editor.IsDraggingText || editor.HitText(point) != TextHit.None)
+        {
+            return editor.HitText(point) == TextHit.Inside && !editor.IsDraggingText ? PInvoke.IDC_IBEAM : PInvoke.IDC_SIZEALL;
         }
 
         if (_session.IsDrawingArea(point) || _session.Editor.IsDrawing)

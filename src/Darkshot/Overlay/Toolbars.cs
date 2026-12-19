@@ -11,6 +11,7 @@ internal enum ToolbarButton
     Rectangle,
     Marker,
     Text,
+    Eraser,
     Color,
     Undo,
     Pin,
@@ -23,7 +24,7 @@ internal enum ToolbarButton
 internal sealed record Toolbars(Rectangle Vertical, Rectangle Horizontal, int ButtonSize)
 {
     public static readonly ToolbarButton[] VerticalButtons =
-        [ToolbarButton.Pen, ToolbarButton.Line, ToolbarButton.Arrow, ToolbarButton.Rectangle, ToolbarButton.Marker, ToolbarButton.Text, ToolbarButton.Color];
+        [ToolbarButton.Pen, ToolbarButton.Line, ToolbarButton.Arrow, ToolbarButton.Rectangle, ToolbarButton.Marker, ToolbarButton.Text, ToolbarButton.Eraser, ToolbarButton.Color];
 
     public static readonly ToolbarButton[] HorizontalButtons =
         [ToolbarButton.Undo, ToolbarButton.Pin, ToolbarButton.Copy, ToolbarButton.Save, ToolbarButton.Close];
@@ -65,7 +66,7 @@ internal sealed record Toolbars(Rectangle Vertical, Rectangle Horizontal, int Bu
             button);
     }
 
-    public static Tool? ToolOf(ToolbarButton button) => button <= ToolbarButton.Text ? (Tool)(int)button : null;
+    public static Tool? ToolOf(ToolbarButton button) => button <= ToolbarButton.Eraser ? (Tool)(int)button : null;
 
     public static ToolbarButton ButtonOf(Tool tool) => (ToolbarButton)(int)tool;
 
@@ -77,6 +78,7 @@ internal sealed record Toolbars(Rectangle Vertical, Rectangle Horizontal, int Bu
         ToolbarButton.Rectangle => "Rectangle (R)",
         ToolbarButton.Marker => "Marker (M)",
         ToolbarButton.Text => "Text (T)",
+        ToolbarButton.Eraser => "Eraser (E)",
         ToolbarButton.Color => "Color",
         ToolbarButton.Undo => "Undo (Ctrl+Z)",
         ToolbarButton.Pin => "Pin to screen",
@@ -171,6 +173,7 @@ internal static class ToolbarIcons
             ToolbarButton.Rectangle => [Stroke(P(2.5f, 4), P(13.5f, 4), P(13.5f, 12), P(2.5f, 12), P(2.5f, 4))],
             ToolbarButton.Marker => [new Shape(Tool.Marker, color, width, [P(3, 12), P(13, 12)]), Stroke(P(5, 9), P(11, 3))],
             ToolbarButton.Text => [Stroke(P(3, 3), P(13, 3)), Stroke(P(8, 3), P(8, 13))],
+            ToolbarButton.Eraser => [Stroke(P(6, 13), P(2.5f, 9.5f), P(9, 3), P(13.5f, 7.5f), P(8, 13), P(6, 13)), Stroke(P(5, 7), P(9.5f, 11.5f)), Stroke(P(8, 13), P(14, 13))],
             ToolbarButton.Undo => [Stroke(P(4, 6), P(10, 6), P(12.5f, 7), P(13.5f, 9.5f), P(12.5f, 12), P(10, 13), P(6, 13)), Stroke(P(7, 3), P(4, 6), P(7, 9))],
             ToolbarButton.Pin => [Stroke(P(5.5f, 2.5f), P(10.5f, 2.5f)), Stroke(P(6.5f, 2.5f), P(6.5f, 7.5f), P(4, 9.5f), P(12, 9.5f), P(9.5f, 7.5f), P(9.5f, 2.5f)), Stroke(P(8, 9.5f), P(8, 14))],
             ToolbarButton.Copy => [Stroke(P(5.5f, 5.5f), P(13, 5.5f), P(13, 13), P(5.5f, 13), P(5.5f, 5.5f)), Stroke(P(3, 10.5f), P(3, 3), P(10.5f, 3))],

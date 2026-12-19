@@ -23,10 +23,11 @@ internal sealed unsafe class TextMaskRenderer : IDisposable
         // Measure a tall glyph pair so the line height (and caret) is the same with or without text.
         var line = Measure("Ag");
         var width = text.Length == 0 ? 0 : Measure(text).Width;
+        var advances = Advances(text);
         PInvoke.SelectObject(_measureDc, previous);
         if (width == 0)
         {
-            return new TextMask(0, line.Height, []);
+            return new TextMask(0, line.Height, [], advances);
         }
 
         using var surface = new DibSurface(new Size(width, line.Height));
@@ -49,7 +50,7 @@ internal sealed unsafe class TextMaskRenderer : IDisposable
             coverage[i] = (byte)(pixels[i] >> 8);
         }
 
-        return new TextMask(width, line.Height, coverage);
+        return new TextMask(width, line.Height, coverage, advances);
     }
 
     public void Dispose()
@@ -76,6 +77,24 @@ internal sealed unsafe class TextMaskRenderer : IDisposable
         }
 
         return new Size(rect.right - rect.left, rect.bottom - rect.top);
+    }
+
+    private int[] Advances(string text)
+    {
+        var advances = new int[text.Length];
+        if (text.Length == 0)
+        {
+            return advances;
+        }
+
+        SIZE size;
+        fixed (char* chars = text)
+        fixed (int* dx = advances)
+        {
+            PInvoke.GetTextExtentExPoint(_measureDc, chars, text.Length, 0, null, dx, &size);
+        }
+
+        return advances;
     }
 
     private HFONT FontFor(int height)

@@ -36,7 +36,8 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
             return Press(button);
         }
 
-        if (IsDrawingArea(point))
+        // The text being typed takes clicks on itself and its frame even where they would hit the selection's border.
+        if (IsDrawingArea(point) || Editor.HitText(point) != TextHit.None)
         {
             return new SessionResult(Dirty: Editor.Begin(point));
         }
@@ -50,12 +51,12 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
     public SessionResult MouseMove(Point point, bool shift)
     {
         State.MouseMove(point);
-        return new SessionResult(Dirty: Editor.IsDrawing ? Editor.Drag(point, shift) : null);
+        return new SessionResult(Dirty: Editor.IsDrawing || Editor.IsDraggingText ? Editor.Drag(point, shift) : null);
     }
 
     public SessionResult MouseUp(Point point, bool shift)
     {
-        if (Editor.IsDrawing)
+        if (Editor.IsDrawing || Editor.IsDraggingText)
         {
             var dragged = Editor.Drag(point, shift);
             return new SessionResult(Dirty: Union(dragged, Editor.End()));
@@ -65,8 +66,15 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
         return default;
     }
 
-    public SessionResult DoubleClick(Point point) =>
-        Editor.Tool is null ? Finish(State.DoubleClick(point)) : default;
+    public SessionResult DoubleClick(Point point)
+    {
+        if (Editor.IsTyping)
+        {
+            return new SessionResult(Dirty: Editor.SelectWord(point));
+        }
+
+        return Editor.Tool is null ? Finish(State.DoubleClick(point)) : default;
+    }
 
     public SessionResult RightClick() =>
         Editor.IsTyping ? new SessionResult(Dirty: Editor.CancelText()) : new SessionResult(State.Cancel());
@@ -102,6 +110,12 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
                 OverlayKey.Escape => new SessionResult(OverlayAction.Close),
                 OverlayKey.Enter => new SessionResult(Dirty: Editor.CommitText()),
                 OverlayKey.Backspace => new SessionResult(Dirty: Editor.Backspace()),
+                OverlayKey.Delete => new SessionResult(Dirty: Editor.Delete()),
+                OverlayKey.Left => new SessionResult(Dirty: Editor.MoveCaret(-1, shift)),
+                OverlayKey.Right => new SessionResult(Dirty: Editor.MoveCaret(1, shift)),
+                OverlayKey.Home => new SessionResult(Dirty: Editor.MoveCaretToEdge(end: false, shift)),
+                OverlayKey.End => new SessionResult(Dirty: Editor.MoveCaretToEdge(end: true, shift)),
+                OverlayKey.A when ctrl => new SessionResult(Dirty: Editor.SelectAll()),
                 OverlayKey.C or OverlayKey.S when ctrl => Finish(State.KeyDown(key, shift, ctrl)),
                 _ => default, // letters arrive as WM_CHAR
             };
@@ -152,6 +166,7 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
         OverlayKey.R => Tool.Rectangle,
         OverlayKey.M => Tool.Marker,
         OverlayKey.T => Tool.Text,
+        OverlayKey.E => Tool.Eraser,
         _ => null,
     };
 

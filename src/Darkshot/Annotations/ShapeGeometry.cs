@@ -10,7 +10,8 @@ internal static class ShapeGeometry
 
     public static float StrokeWidth(Shape shape) => StrokeWidth(shape.Tool, shape.Width);
 
-    public static float StrokeWidth(Tool tool, int width) => tool == Tool.Marker ? width * 4f : width;
+    // The marker and the eraser cover areas rather than draw lines, so they are 4× the width.
+    public static float StrokeWidth(Tool tool, int width) => tool is Tool.Marker or Tool.Eraser ? width * 4f : width;
 
     public static float Opacity(Shape shape) => shape.Tool == Tool.Marker ? MarkerAlpha : 1f;
 

@@ -8,7 +8,7 @@ public sealed class PinLayoutTests
     [Test]
     public void Window_IsImagePlusBorderPlacedSoImageStaysPut()
     {
-        var layout = new PinLayout(new Size(300, 200), CloseSize: 21, CloseMargin: 6);
+        var layout = new PinLayout(new Size(300, 200), ButtonSize: 21, Margin: 6);
 
         using (Assert.EnterMultipleScope())
         {
@@ -20,7 +20,7 @@ public sealed class PinLayoutTests
     [Test]
     public void Close_SitsInTopRightCornerInsideTheImage()
     {
-        var layout = new PinLayout(new Size(300, 200), CloseSize: 21, CloseMargin: 6);
+        var layout = new PinLayout(new Size(300, 200), ButtonSize: 21, Margin: 6);
 
         Assert.That(layout.Close, Is.EqualTo(new Rectangle(302 - 1 - 6 - 21, 1 + 6, 21, 21)));
     }
@@ -28,7 +28,7 @@ public sealed class PinLayoutTests
     [Test]
     public void Close_TinyImage_StaysInside()
     {
-        var layout = new PinLayout(new Size(10, 8), CloseSize: 21, CloseMargin: 6);
+        var layout = new PinLayout(new Size(10, 8), ButtonSize: 21, Margin: 6);
 
         using (Assert.EnterMultipleScope())
         {
@@ -38,16 +38,39 @@ public sealed class PinLayoutTests
     }
 
     [Test]
-    public void IsClose_OnlyWhenHoveredAndOnTheButton()
+    public void ButtonAt_OnlyWhenHoveredAndOnAButton()
     {
-        var layout = new PinLayout(new Size(300, 200), CloseSize: 21, CloseMargin: 6);
+        var layout = new PinLayout(new Size(300, 200), ButtonSize: 21, Margin: 6);
         var onButton = new Point(layout.Close.X + 5, layout.Close.Y + 5);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(layout.IsClose(onButton, hovered: true), Is.True);
-            Assert.That(layout.IsClose(onButton, hovered: false), Is.False, "an invisible × must not swallow drags");
-            Assert.That(layout.IsClose(new Point(50, 50), hovered: true), Is.False);
+            Assert.That(layout.ButtonAt(onButton, hovered: true), Is.EqualTo(PinAction.Close));
+            Assert.That(layout.ButtonAt(onButton, hovered: false), Is.Null, "invisible buttons must not swallow drags");
+            Assert.That(layout.ButtonAt(new Point(50, 50), hovered: true), Is.Null);
         }
+    }
+
+    [Test]
+    public void Buttons_RightToLeftFromTheCorner_EndingWithClose()
+    {
+        var layout = new PinLayout(new Size(300, 200), ButtonSize: 21, Margin: 6);
+
+        var buttons = layout.Buttons().OrderBy(b => b.Area.X).ToArray();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(buttons.Select(b => b.Action), Is.EqualTo(PinLayout.Actions));
+            Assert.That(buttons[0].Area.Right, Is.EqualTo(buttons[1].Area.Left), "a strip without gaps");
+            Assert.That(layout.Strip, Is.EqualTo(Rectangle.FromLTRB(buttons[0].Area.Left, 7, layout.Close.Right, 28)));
+        }
+    }
+
+    [Test]
+    public void Buttons_NarrowPin_DropsFromTheLeftAndKeepsClose()
+    {
+        var layout = new PinLayout(new Size(60, 40), ButtonSize: 21, Margin: 6);
+
+        Assert.That(layout.Buttons().Select(b => b.Action), Is.EqualTo(new[] { PinAction.Close, PinAction.Save }));
     }
 }

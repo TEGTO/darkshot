@@ -25,11 +25,15 @@ internal enum OverlayKey
     R,
     M,
     T,
+    E,
     Backspace,
     Left,
     Up,
     Right,
     Down,
+    Home,
+    End,
+    Delete,
 }
 
 internal enum OverlayAction

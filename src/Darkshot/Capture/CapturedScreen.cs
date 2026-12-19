@@ -3,6 +3,7 @@ using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
 using Darkshot.Native;
+using Darkshot.Output;
 using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Darkshot.Capture;
@@ -52,6 +53,21 @@ internal sealed unsafe class CapturedScreen : IDisposable
     {
         PInvoke.GdiFlush();
         Dimmer.Halve(_original.Pixels(), _dimmed.Pixels());
+    }
+
+    // Puts an image (a pin being edited again) back where it sits on screen, so the overlay shows it under the dim.
+    public void Paste(RasterImage image, Point screenLocation)
+    {
+        var at = new Rectangle(screenLocation.X - ScreenBounds.X, screenLocation.Y - ScreenBounds.Y, image.Width, image.Height);
+        var visible = Rectangle.Intersect(at, new Rectangle(Point.Empty, ScreenBounds.Size));
+        var pixels = _original.Pixels();
+        for (var y = visible.Top; y < visible.Bottom; y++)
+        {
+            image.Pixels.AsSpan(((y - at.Y) * image.Width) + (visible.X - at.X), visible.Width)
+                .CopyTo(pixels.Slice((y * ScreenBounds.Width) + visible.X, visible.Width));
+        }
+
+        RefreshDimmed();
     }
 
     public uint PixelAt(Point point) => _original.Pixels()[(point.Y * ScreenBounds.Width) + point.X];

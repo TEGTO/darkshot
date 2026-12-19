@@ -113,6 +113,44 @@ public sealed class RasterizerTests
         Assert.That(At(20, 20) & 0xFFFFFF, Is.EqualTo(Red));
     }
 
+    [Test]
+    public void Draw_Eraser_RestoresTheBackgroundUnderItOnly()
+    {
+        var under = Enumerable.Repeat(0xFF00FF00u, Size * Size).ToArray();
+        var canvas = new Canvas(_pixels, Size, Size, Size, Point.Empty, new Rectangle(0, 0, Size, Size), under);
+        Rasterizer.Draw(canvas, Line(Tool.Line, width: 6, new PointF(5, 20), new PointF(35, 20)));
+
+        Rasterizer.Draw(canvas, Line(Tool.Eraser, width: 2, new PointF(20, 10), new PointF(20, 30)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(At(20, 20), Is.EqualTo(0xFF00FF00), "rubbed out back to the screenshot");
+            Assert.That(At(8, 20), Is.EqualTo(0xFFFF0000), "the rest of the line stays");
+        }
+    }
+
+    [Test]
+    public void Draw_EraserWithoutBackground_LeavesPixels()
+    {
+        Draw(Line(Tool.Line, width: 6, new PointF(5, 20), new PointF(35, 20)));
+
+        Draw(Line(Tool.Eraser, width: 2, new PointF(20, 10), new PointF(20, 30)));
+
+        Assert.That(At(20, 20), Is.EqualTo(0xFFFF0000));
+    }
+
+    [Test]
+    public void Fill_BlendsTheRectangleOnly()
+    {
+        Rasterizer.Fill(new Canvas(_pixels, Size, Size, Size, Point.Empty, new Rectangle(0, 0, Size, Size)), new Rectangle(10, 10, 5, 5), Red, 0.5f);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(At(12, 12) >> 16 & 0xFF, Is.EqualTo(0x7F));
+            Assert.That(At(20, 20), Is.EqualTo(Background));
+        }
+    }
+
     private static Shape Line(Tool tool, int width, PointF from, PointF to) => new(tool, Red, width, [from, to]);
 
     private void Draw(Shape shape) =>

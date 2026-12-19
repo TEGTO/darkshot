@@ -236,6 +236,53 @@ public sealed class OverlaySessionTests
         Assert.That(_session.Editor.Style.Color, Is.EqualTo(0x123456u));
     }
 
+    [Test]
+    public void Typing_EditingKeys_MoveTheCaretAndSelect()
+    {
+        StartTyping();
+        foreach (var c in "abc")
+        {
+            _session.Char(c);
+        }
+
+        _session.KeyDown(OverlayKey.Home, shift: false, ctrl: false);
+        _session.KeyDown(OverlayKey.Delete, shift: false, ctrl: false);
+        _session.KeyDown(OverlayKey.End, shift: true, ctrl: false);
+        var selected = _session.Editor.Highlight;
+        _session.KeyDown(OverlayKey.A, shift: false, ctrl: true);
+        var all = _session.Editor.Highlight;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(selected?.Width, Is.EqualTo(20), "Shift+End selects \"bc\"");
+            Assert.That(all, Is.EqualTo(selected), "Ctrl+A: the same two letters");
+            Assert.That(_session.Editor.IsTyping, Is.True);
+        }
+    }
+
+    [Test]
+    public void Typing_DoubleClickOnText_SelectsTheWordInsteadOfCopying()
+    {
+        StartTyping();
+        _session.Char('a');
+
+        var result = _session.DoubleClick(new Point(452, 455));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Action, Is.EqualTo(OverlayAction.None));
+            Assert.That(_session.Editor.Highlight, Is.Not.Null);
+        }
+    }
+
+    [Test]
+    public void KeyDown_E_PicksTheEraser()
+    {
+        _session.KeyDown(OverlayKey.E, shift: false, ctrl: false);
+
+        Assert.That(_session.Editor.Tool, Is.EqualTo(Tool.Eraser));
+    }
+
     private void StartTyping()
     {
         _session.KeyDown(OverlayKey.T, shift: false, ctrl: false);

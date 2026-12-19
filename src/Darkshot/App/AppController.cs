@@ -19,8 +19,8 @@ internal sealed unsafe class AppController : IDisposable
     private const uint TrayCallbackMessage = PInvoke.WM_APP + 1;
     // Posted by the overlay when it finishes, so it is disposed outside its own window procedure.
     private const uint OverlayFinishedMessage = PInvoke.WM_APP + 2;
-    // Same reason for pins; lParam is the closed pin's window handle.
-    private const uint PinClosedMessage = PInvoke.WM_APP + 3;
+    // Same reason for pins: wParam is the PinAction, lParam the pin's window handle.
+    private const uint PinActionMessage = PInvoke.WM_APP + 3;
     private const uint OptionsClosedMessage = PInvoke.WM_APP + 4;
 
     private readonly FileLog _log;
@@ -40,6 +40,7 @@ internal sealed unsafe class AppController : IDisposable
     private readonly List<PinWindow> _pins = [];
     private (OverlayAction Action, Rectangle? Selection) _finished;
     private Rectangle? _lastRegion; // screen coordinates of the last copied or saved selection
+    private PinWindow? _editedPin; // hidden while its image is open in the overlay
 
     public AppController(FileLog log, string trayIconPath, string settingsPath, Autostart autostart)
     {
@@ -95,6 +96,7 @@ internal sealed unsafe class AppController : IDisposable
         _overlay?.Dispose();
         _options?.Dispose();
         _pins.ForEach(pin => pin.Dispose());
+        _editedPin?.Dispose();
         _hotkeys.Dispose();
         _tray.Dispose();
         _window.Dispose();
@@ -139,9 +141,9 @@ internal sealed unsafe class AppController : IDisposable
             return 0;
         }
 
-        if (msg == PinClosedMessage)
+        if (msg == PinActionMessage)
         {
-            ClosePin(lParam.Value);
+            PinAct((PinAction)(int)wParam.Value, lParam.Value);
             return 0;
         }
 
@@ -183,7 +185,7 @@ internal sealed unsafe class AppController : IDisposable
         }
     }
 
-    private void StartRegionCapture(Rectangle? preset)
+    private void StartRegionCapture(Rectangle? preset, RasterImage? paste = null)
     {
         if (_overlay is not null)
         {
@@ -192,6 +194,11 @@ internal sealed unsafe class AppController : IDisposable
 
         var clock = Stopwatch.StartNew();
         var capture = CapturedScreen.Capture(CapturedScreen.VirtualScreen(), _settings.IncludeCursor);
+        if (paste is not null && preset is { } at)
+        {
+            capture.Paste(paste, at.Location);
+        }
+
         _overlay = new OverlayWindow(capture, OnOverlayFinished, _style, _colors, _settings.LoupeZoom, _settings.LoupeSize, _settings.ShowLoupe);
         if (preset is { } region)
         {
@@ -254,6 +261,7 @@ internal sealed unsafe class AppController : IDisposable
             }
         }
 
+        ReturnEditedPin(keep: action == OverlayAction.Close);
         CloseOverlay();
     }
 
@@ -303,20 +311,66 @@ internal sealed unsafe class AppController : IDisposable
 
     private void OpenPin(RasterImage image, Point imageOnScreen)
     {
-        var pin = new PinWindow(image, imageOnScreen, closed => PInvoke.PostMessage(_window.Handle, PinClosedMessage, default, new LPARAM((nint)closed.Handle.Value)));
+        var pin = new PinWindow(image, imageOnScreen, (p, action) =>
+            PInvoke.PostMessage(_window.Handle, PinActionMessage, new WPARAM((nuint)action), new LPARAM((nint)p.Handle.Value)));
         _pins.Add(pin);
         pin.Show();
         _log.Information($"Pinned {image.Width}x{image.Height} at {imageOnScreen} ({_pins.Count} open)");
     }
 
-    private void ClosePin(nint handle)
+    private void PinAct(PinAction action, nint handle)
     {
-        var pin = _pins.Find(p => (nint)p.Handle.Value == handle);
-        if (pin is null)
+        if (_pins.Find(p => (nint)p.Handle.Value == handle) is not { } pin)
         {
             return;
         }
 
+        switch (action)
+        {
+            case PinAction.Copy:
+                Copy(pin.Snapshot());
+                break;
+            case PinAction.Save:
+                Save(pin.Snapshot());
+                break;
+            case PinAction.Edit when _overlay is null:
+                // Back into the overlay at the same spot, already selected. Hidden, not closed, so that an overlay closed
+                // without copying, saving or pinning gives the pin back instead of losing it.
+                var image = pin.Snapshot();
+                var area = new Rectangle(pin.ImageOnScreen, new Size(image.Width, image.Height));
+                _pins.Remove(pin);
+                _editedPin = pin;
+                pin.Hide();
+                PInvoke.DwmFlush(); // let the desktop repaint where the pin was before grabbing it
+                StartRegionCapture(area, image);
+                break;
+            case PinAction.Close:
+                ClosePin(pin);
+                break;
+        }
+    }
+
+    private void ReturnEditedPin(bool keep)
+    {
+        if (_editedPin is not { } pin)
+        {
+            return;
+        }
+
+        _editedPin = null;
+        if (keep)
+        {
+            _pins.Add(pin);
+            pin.Show();
+        }
+        else
+        {
+            pin.Dispose();
+        }
+    }
+
+    private void ClosePin(PinWindow pin)
+    {
         _pins.Remove(pin);
         pin.Dispose();
         WorkingSet.Trim();

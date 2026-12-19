@@ -19,7 +19,7 @@ public sealed class ToolbarsTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(bars.Vertical, Is.EqualTo(new Rectangle(906, 700 - (7 * Button), Button, 7 * Button)));
+            Assert.That(bars.Vertical, Is.EqualTo(new Rectangle(906, 700 - (8 * Button), Button, 8 * Button)));
             Assert.That(bars.Horizontal, Is.EqualTo(new Rectangle(900 - (5 * Button), 706, 5 * Button, Button)));
         }
     }

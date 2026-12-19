@@ -45,7 +45,7 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 - FR-T3: **Right-click** opens the menu: Capture region · Capture fullscreen · Capture window · Options · Exit (as in Lightshot). Shortcuts are shown right-aligned.
 - FR-T4: When Explorer restarts (`TaskbarCreated`), the icon is added back.
 - FR-T5: Single instance per user session (named mutex). A second launch exits silently.
-- FR-T6: First run (no settings file yet): one balloon says the app lives in the tray, names the region hotkey and points at right-click → Options. Setup starts the app with no window, so without it nothing visible happens after install. Every balloon shows the Darkshot icon, not the stock info/warning glyph.
+- FR-T6: First run (no settings file yet): one balloon says the app lives in the tray, names the region hotkey and points at right-click → Options. Setup starts the app with no window, so without it nothing visible happens after install. Every balloon shows the Darkshot icon, not the stock info/warning glyph. The notification header shows it too: Windows 11 takes the header icon from the app identity, so the app runs under an explicit AppUserModelID (`Darkshot`), registered by Setup in `HKCU\Software\Classes\AppUserModelId\Darkshot` with the tray icon and removed on uninstall. Under the Velopack shortcut's identity, the header icon came out colour-inverted.
 
 ### 4.2 Hotkeys
 
@@ -83,12 +83,12 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 
 ### 4.5 Annotations
 
-- FR-A1 tools: **Pen** (P), **Line** (L), **Arrow** (A), **Rectangle** (R), **Marker / highlighter** (M, freehand, 40% opacity, 4× the stroke width; overlapping parts of one stroke do not darken), **Text** (T). Pressing a tool key or button again goes back to moving the selection. With a tool active, dragging anywhere (inside the selection or over the dim) draws; the handles still resize it and the border still moves it. Annotations stay visible over the dim, as in Lightshot; only the part inside the selection is copied, saved or pinned.
+- FR-A1 tools: **Pen** (P), **Line** (L), **Arrow** (A), **Rectangle** (R), **Marker / highlighter** (M, freehand, 40% opacity, 4× the stroke width; overlapping parts of one stroke do not darken), **Text** (T), **Eraser** (E, rubs out what was drawn under it back to the screenshot, 4× the stroke width; later drawings go over it). Pressing a tool key or button again goes back to moving the selection. With a tool active, dragging anywhere (inside the selection or over the dim) draws; the handles still resize it and the border still moves it. Annotations stay visible over the dim, as in Lightshot; only the part inside the selection is copied, saved or pinned.
 - FR-A2: Color: the swatch button opens the native color dialog (`ChooseColor`) with 8 presets in its custom slots. The last color (default red `#FF3B30`) and width are remembered across restarts (settings file).
 - FR-A3: Stroke width: mouse wheel while a tool is active (1–20 px, default 3), shown as "Width N" in the size label for 1 s. With a stroke tool, a circle the size of the stroke (white ring, dark outline) follows the cursor wherever a click would draw.
 - FR-A4: Shift constrains a line or arrow to 45° steps and a rectangle to a square.
-- FR-A5: Text tool: click to place inline text (typed straight onto the overlay with a caret, no EDIT control), Enter or clicking away commits, right-click cancels (Esc closes the overlay, FR-S5), Backspace deletes. While typing, letter keys type instead of switching tools. The font (Segoe UI semibold, grayscale anti-aliasing so no ClearType fringes are baked in) follows the stroke width.
-- FR-A6: Undo (Ctrl+Z) and redo (Ctrl+Y / Ctrl+Shift+Z) without a limit while the overlay is open.
+- FR-A5: Text tool: click to place inline text (typed straight onto the overlay with a caret, no EDIT control), Enter or clicking away commits, right-click cancels (Esc closes the overlay, FR-S5). Like a text box: click or drag in the text to place the caret or select, double-click selects a word, Left/Right/Home/End move the caret (with Shift they select), Ctrl+A selects all, typing replaces the selection, Backspace/Delete delete. The text sits in a thin violet frame; dragging the frame moves the text. With the text tool, clicking a finished text reopens it for editing in its own colour and size (one undo step if it changed). While typing, letter keys type instead of switching tools. The font (Segoe UI semibold, grayscale anti-aliasing so no ClearType fringes are baked in) follows the stroke width.
+- FR-A6: Undo (Ctrl+Z) and redo (Ctrl+Y / Ctrl+Shift+Z) without a limit while the overlay is open; reopened text and erasing undo like any other change.
 - FR-A7: Annotations are stored as vector shapes and only flattened into pixels on output.
 - FR-A8: Moving or resizing the selection after annotating keeps the annotations at their screen positions.
 
@@ -104,8 +104,8 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 ### 4.7 Pin to screen
 
 - FR-P1: A borderless, always-on-top tool window that shows the image (annotations included) at 1:1 physical pixels, exactly where it was captured, with a 1 px violet border so it is not mistaken for the real screen. Moving it to a monitor with another DPI keeps 1:1.
-- FR-P2: Drag anywhere to move it (the whole pin is a caption for Windows, except the × while visible).
-- FR-P3: Close with Esc (it takes focus when created), a double-click, or a small × that appears in the top-right corner on hover. No right-click/system menu. Nothing else.
+- FR-P2: Drag anywhere to move it (the whole pin is a caption for Windows, except its buttons while visible).
+- FR-P3: On hover a small strip appears in the top-right corner: **Edit**, **Copy**, **Save**, **×**. Edit reopens the image in the region overlay at the same spot, already selected, to draw on, copy, save or pin again; the pin is hidden meanwhile and comes back if the overlay is closed without output. Copy and Save act as in the overlay. Close with Esc (it takes focus when created), a double-click or the ×. A pin too narrow for all four drops buttons from the left, never the ×. No right-click/system menu.
 - FR-P4: Any number of pins at once. Each releases its bitmap on close (M6: a 300×200 pin costs ~0.25 MB, fully returned).
 
 ### 4.8 Options
@@ -150,7 +150,7 @@ One small native dialog, opened from the tray menu:
 | Enter / Ctrl+C | Copy and close |
 | Ctrl+S | Save as |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
-| P L A R M T | Pick a tool |
+| P L A R M T E | Pick a tool |
 | Arrows / Shift+Arrows | Nudge the selection 1 / 10 px |
 | Mouse wheel | Stroke width |
 
