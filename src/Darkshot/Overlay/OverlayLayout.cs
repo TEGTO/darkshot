@@ -3,18 +3,19 @@ using System.Drawing;
 namespace Darkshot.Overlay;
 
 // Pixel sizes at 96 DPI; the renderer scales them once per overlay.
-internal sealed record OverlayMetrics(int HandleSize, int Gap, int LoupeZoom, int LoupeCells, int LoupeInfoHeight, int ButtonSize)
+internal sealed record OverlayMetrics(
+    int HandleSize, int Gap, int LoupeZoom, int LoupeCells, int LoupeInfoHeight, int ButtonSize, int Border = 2, int Dash = 6, int DashGap = 4, bool LoupeEnabled = true)
 {
     public const int MinLoupeSide = 100;
 
     // The loupe is sized in physical pixels: zoom is screen pixels to loupe pixels, so DPI scaling would blur it.
     // An odd cell count keeps the cursor's pixel in the middle; the floor keeps "-1920, 1080" readable below it.
-    public static OverlayMetrics ForDpi(uint dpi, int loupeZoom = 8, int loupeSize = 120)
+    public static OverlayMetrics ForDpi(uint dpi, int loupeZoom = 8, int loupeSize = 120, bool loupeEnabled = true)
     {
         int Scale(int value) => (int)Math.Round(value * dpi / 96.0);
         var side = Math.Max(loupeSize, Scale(MinLoupeSide));
         var cells = ((side + loupeZoom - 1) / loupeZoom) | 1;
-        return new OverlayMetrics(Scale(7), Scale(6), loupeZoom, cells, Scale(38), Scale(28));
+        return new OverlayMetrics(Scale(7), Scale(6), loupeZoom, cells, Scale(38), Scale(28), Scale(2), Scale(6), Scale(4), loupeEnabled);
     }
 
     public int LoupeSide => LoupeZoom * LoupeCells;
@@ -57,9 +58,37 @@ internal static class OverlayLayout
     }
 
     // Selection plus the border and handles that overhang its edges.
+    // A ring just outside the selection. Each edge starts and ends with a dash, so the corners read solid.
+    public static IEnumerable<Rectangle> BorderDashes(Rectangle selection, OverlayMetrics metrics)
+    {
+        var (width, dash, step) = (metrics.Border, metrics.Dash, metrics.Dash + metrics.DashGap);
+        var outer = Rectangle.Inflate(selection, width, width);
+        foreach (var x in Starts(outer.Left, outer.Width, dash, step))
+        {
+            yield return new Rectangle(x, outer.Top, Math.Min(dash, outer.Right - x), width);
+            yield return new Rectangle(x, outer.Bottom - width, Math.Min(dash, outer.Right - x), width);
+        }
+
+        foreach (var y in Starts(outer.Top, outer.Height, dash, step))
+        {
+            yield return new Rectangle(outer.Left, y, width, Math.Min(dash, outer.Bottom - y));
+            yield return new Rectangle(outer.Right - width, y, width, Math.Min(dash, outer.Bottom - y));
+        }
+    }
+
     public static Rectangle SelectionChrome(Rectangle selection, OverlayMetrics metrics)
     {
         var overhang = (metrics.HandleSize / 2) + 2;
         return Rectangle.Inflate(selection, overhang, overhang);
+    }
+
+    private static IEnumerable<int> Starts(int start, int length, int dash, int step)
+    {
+        for (var offset = 0; offset < length - dash; offset += step)
+        {
+            yield return start + offset;
+        }
+
+        yield return start + Math.Max(0, length - dash);
     }
 }

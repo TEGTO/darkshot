@@ -17,17 +17,15 @@ internal sealed unsafe class TrayIcon : IDisposable
     private readonly HWND _owner;
     private readonly uint _callbackMessage;
     private readonly HICON _icon;
+    private readonly HICON _balloonIcon;
     private bool _disposed;
 
     public TrayIcon(HWND owner, string iconPath, uint callbackMessage)
     {
         _owner = owner;
         _callbackMessage = callbackMessage;
-        var size = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXSMICON);
-        fixed (char* path = iconPath)
-        {
-            _icon = new HICON(PInvoke.LoadImage(HINSTANCE.Null, path, GDI_IMAGE_TYPE.IMAGE_ICON, size, size, IMAGE_FLAGS.LR_LOADFROMFILE).Value);
-        }
+        _icon = Load(iconPath, PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXSMICON));
+        _balloonIcon = Load(iconPath, PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXICON));
 
         Add();
     }
@@ -43,13 +41,15 @@ internal sealed unsafe class TrayIcon : IDisposable
         PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_ADD, &data);
     }
 
-    public void ShowBalloon(string title, string text, bool warning = true)
+    public void ShowBalloon(string title, string text)
     {
         var data = CreateData();
         data.uFlags = NOTIFY_ICON_DATA_FLAGS.NIF_INFO;
         data.szInfoTitle = Truncate(title, data.szInfoTitle.Length);
         data.szInfo = Truncate(text, data.szInfo.Length);
-        data.dwInfoFlags = warning ? NOTIFY_ICON_INFOTIP_FLAGS.NIIF_WARNING : NOTIFY_ICON_INFOTIP_FLAGS.NIIF_INFO;
+        // Our own icon: the stock info/warning glyphs render as a plain white symbol in Windows 11 notifications.
+        data.dwInfoFlags = NOTIFY_ICON_INFOTIP_FLAGS.NIIF_USER | NOTIFY_ICON_INFOTIP_FLAGS.NIIF_LARGE_ICON;
+        data.hBalloonIcon = _balloonIcon;
         PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_MODIFY, &data);
     }
 
@@ -92,6 +92,15 @@ internal sealed unsafe class TrayIcon : IDisposable
         var data = CreateData();
         PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_DELETE, &data);
         PInvoke.DestroyIcon(_icon);
+        PInvoke.DestroyIcon(_balloonIcon);
+    }
+
+    private static HICON Load(string iconPath, int size)
+    {
+        fixed (char* path = iconPath)
+        {
+            return new HICON(PInvoke.LoadImage(HINSTANCE.Null, path, GDI_IMAGE_TYPE.IMAGE_ICON, size, size, IMAGE_FLAGS.LR_LOADFROMFILE).Value);
+        }
     }
 
     private static string Truncate(string text, int bufferLength) =>

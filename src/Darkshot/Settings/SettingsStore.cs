@@ -61,6 +61,7 @@ internal static class SettingsStore
             json.WriteString(nameof(AppSettings.FullscreenHotkey), settings.FullscreenHotkey);
             json.WriteString(nameof(AppSettings.WindowHotkey), settings.WindowHotkey);
             json.WriteString(nameof(AppSettings.RepeatHotkey), settings.RepeatHotkey);
+            json.WriteBoolean(nameof(AppSettings.ShowLoupe), settings.ShowLoupe);
             json.WriteNumber(nameof(AppSettings.LoupeZoom), settings.LoupeZoom);
             json.WriteNumber(nameof(AppSettings.LoupeSize), settings.LoupeSize);
             json.WriteNumber(nameof(AppSettings.AnnotationColor), settings.AnnotationColor);
@@ -96,6 +97,7 @@ internal static class SettingsStore
             FullscreenHotkey = Text(json, nameof(AppSettings.FullscreenHotkey)) ?? defaults.FullscreenHotkey,
             WindowHotkey = Text(json, nameof(AppSettings.WindowHotkey)) ?? defaults.WindowHotkey,
             RepeatHotkey = Text(json, nameof(AppSettings.RepeatHotkey)) ?? defaults.RepeatHotkey,
+            ShowLoupe = Flag(json, nameof(AppSettings.ShowLoupe)) ?? defaults.ShowLoupe,
             LoupeZoom = Number(json, nameof(AppSettings.LoupeZoom)) ?? defaults.LoupeZoom,
             LoupeSize = Number(json, nameof(AppSettings.LoupeSize)) ?? defaults.LoupeSize,
             AnnotationColor = Color(json, nameof(AppSettings.AnnotationColor)) ?? defaults.AnnotationColor,

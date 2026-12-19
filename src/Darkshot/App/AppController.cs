@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Drawing;
 using Darkshot.Annotations;
 using Darkshot.Capture;
 using Darkshot.Logging;
@@ -8,6 +6,8 @@ using Darkshot.Output;
 using Darkshot.Overlay;
 using Darkshot.Pin;
 using Darkshot.Settings;
+using System.Diagnostics;
+using System.Drawing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 
@@ -34,6 +34,7 @@ internal sealed unsafe class AppController : IDisposable
     private readonly ColorPicker _colors = new();
     private readonly ImageOutput _output;
     private AppSettings _settings;
+    private HashSet<AppCommand> _unavailable; // hotkeys another app holds, already reported
     private OverlayWindow? _overlay;
     private OptionsWindow? _options;
     private readonly List<PinWindow> _pins = [];
@@ -64,9 +65,10 @@ internal sealed unsafe class AppController : IDisposable
         _output = new ImageOutput(_window.Handle, () => _settings);
 
         var bindings = _settings.Hotkeys();
-        var failed = _hotkeys.RegisterAll(bindings).Select(c => bindings[c]).ToList();
+        var failed = _hotkeys.RegisterAll(bindings);
+        _unavailable = [.. failed];
         var showSnippingHint = !_settings.SnippingHintShown && SnippingToolSetting.PrintScreenOpensSnippingTool();
-        var warning = StartupWarnings.Build(failed, showSnippingHint);
+        var warning = StartupWarnings.Build([.. failed.Select(c => bindings[c])], showSnippingHint);
         if (warning is not null)
         {
             _log.Warning(warning);
@@ -76,7 +78,7 @@ internal sealed unsafe class AppController : IDisposable
         var welcome = settingsExist ? null : StartupWarnings.Welcome(bindings);
         if (string.Join(Environment.NewLine, new[] { welcome, warning }.OfType<string>()) is { Length: > 0 } balloon)
         {
-            _tray.ShowBalloon("Darkshot", balloon, warning: warning is not null);
+            _tray.ShowBalloon("Darkshot", balloon);
         }
 
         if (showSnippingHint || !settingsExist)
@@ -190,7 +192,7 @@ internal sealed unsafe class AppController : IDisposable
 
         var clock = Stopwatch.StartNew();
         var capture = CapturedScreen.Capture(CapturedScreen.VirtualScreen(), _settings.IncludeCursor);
-        _overlay = new OverlayWindow(capture, OnOverlayFinished, _style, _colors, _settings.LoupeZoom, _settings.LoupeSize);
+        _overlay = new OverlayWindow(capture, OnOverlayFinished, _style, _colors, _settings.LoupeZoom, _settings.LoupeSize, _settings.ShowLoupe);
         if (preset is { } region)
         {
             _overlay.Preselect(region);
@@ -365,8 +367,8 @@ internal sealed unsafe class AppController : IDisposable
             return errors;
         }
 
-        // FR-H3: a binding another app holds is refused here, and the old set stays until it is fixed.
-        var taken = _hotkeys.RegisterAll(bindings);
+        // FR-H3: a changed binding another app holds is refused here, and the old set stays until it is fixed.
+        var taken = OptionsRules.BlockingConflicts(_hotkeys.RegisterAll(bindings), _settings.Hotkeys(), bindings);
         _hotkeys.UnregisterAll();
         if (taken.Count > 0)
         {
@@ -391,11 +393,26 @@ internal sealed unsafe class AppController : IDisposable
         return errors;
     }
 
+    // Tells the user only about hotkeys that newly became unavailable, so closing Options doesn't nag every time.
+    private void RegisterHotkeys()
+    {
+        var bindings = _settings.Hotkeys();
+        var failed = _hotkeys.RegisterAll(bindings);
+        if (failed.Any(c => !_unavailable.Contains(c)))
+        {
+            var warning = StartupWarnings.Build([.. failed.Select(c => bindings[c])], printScreenOpensSnippingTool: false)!;
+            _log.Warning(warning);
+            _tray.ShowBalloon("Darkshot", warning);
+        }
+
+        _unavailable = [.. failed];
+    }
+
     private void CloseOptions()
     {
         _options?.Dispose();
         _options = null;
-        _hotkeys.RegisterAll(_settings.Hotkeys());
+        RegisterHotkeys();
         WorkingSet.Trim();
     }
 

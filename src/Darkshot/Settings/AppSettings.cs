@@ -49,6 +49,8 @@ internal sealed record AppSettings
     public string RepeatHotkey { get; init; } = Default(AppCommand.RepeatRegion);
 
     // Magnifier: physical pixels per screen pixel, and the view's side in pixels.
+    public bool ShowLoupe { get; init; } = true;
+
     public int LoupeZoom { get; init; } = 8;
 
     public int LoupeSize { get; init; } = 120;

@@ -21,6 +21,8 @@ internal sealed unsafe class OptionsWindow : IDisposable
     private const int IdCancel = 2;
     private const int IdBrowse = 10;
     private const int IdFormat = 11;
+    private const int IdLoupe = 12;
+    private const int IdHotkeyChecks = 20; // + row index
     private const uint ErrorRed = 0x002020C8; // COLORREF #C82020
 
     private static readonly (AppCommand Command, string Label)[] HotkeyRows =
@@ -43,6 +45,7 @@ internal sealed unsafe class OptionsWindow : IDisposable
     private readonly HBRUSH _background;
     private readonly AppSettings _initial;
     private readonly Dictionary<AppCommand, HotkeyBox> _hotkeys = [];
+    private readonly Dictionary<AppCommand, HWND> _hotkeyChecks = [];
     private readonly Dictionary<AppCommand, HWND> _hotkeyErrors = [];
     private readonly HWND _format;
     private readonly HWND _quality;
@@ -50,6 +53,7 @@ internal sealed unsafe class OptionsWindow : IDisposable
     private readonly HWND _pattern;
     private readonly HWND _autoSave;
     private readonly HWND _cursor;
+    private readonly HWND _loupe;
     private readonly HWND _loupeZoom;
     private readonly HWND _loupeSize;
     private readonly HWND _allMonitors;
@@ -84,16 +88,19 @@ internal sealed unsafe class OptionsWindow : IDisposable
 
         Section("Hotkeys", y);
         y += row;
-        foreach (var (command, text) in HotkeyRows)
+        var bindings = settings.Hotkeys();
+        foreach (var (index, (command, text)) in HotkeyRows.Index())
         {
-            Label(text, margin, y, label);
-            var value = settings.Hotkeys().TryGetValue(command, out var hotkey) ? hotkey : (Hotkey?)null;
-            _hotkeys[command] = new HotkeyBox(_window.Handle, Scale(new Rectangle(x, y, hotkeyField, 24)), _font, value);
+            // Unticked keeps its combination greyed out; one that was never set shows the default, ready to tick.
+            var bound = bindings.TryGetValue(command, out var hotkey);
+            _hotkeyChecks[command] = Check(text, bound, margin, y, label, IdHotkeyChecks + index);
+            _hotkeys[command] = new HotkeyBox(_window.Handle, Scale(new Rectangle(x, y, hotkeyField, 24)), _font, bound ? hotkey : HotkeyDefaults.Bindings[command]);
+            PInvoke.EnableWindow(_hotkeys[command].Handle, bound);
             _hotkeyErrors[command] = Child("STATIC", string.Empty, 0, new Rectangle(x + hotkeyField + gap, y, field + browse - hotkeyField, 24), extra: (WINDOW_STYLE)0x200);
             y += row;
         }
 
-        Hint("Click a box and press the keys. Backspace removes the hotkey.", x, y, field + gap + browse);
+        Hint("Click a box and press the keys. Untick to turn a hotkey off.", x, y, field + gap + browse);
         y += row + 6;
 
         Section("Saving", y);
@@ -117,7 +124,7 @@ internal sealed unsafe class OptionsWindow : IDisposable
 
         Section("Capture", y);
         y += row;
-        Label("Magnifier", margin, y, label);
+        _loupe = Check("Magnifier", settings.ShowLoupe, margin, y, label, IdLoupe);
         _loupeZoom = Combo(OptionsRules.LoupeZooms.Select(z => $"{z}×"), OptionsRules.NearestIndex(OptionsRules.LoupeZooms, settings.LoupeZoom), new Rectangle(x, y, 70, 200));
         _loupeSize = Combo(OptionsRules.LoupeSizes.Select(s => s.Name), OptionsRules.NearestIndex(LoupeSizeValues, settings.LoupeSize), new Rectangle(x + 70 + gap, y, 100, 200));
         y += row;
@@ -135,12 +142,15 @@ internal sealed unsafe class OptionsWindow : IDisposable
         y += 28 + margin;
 
         UpdateQualityEnabled();
+        UpdateLoupeEnabled();
         Place(Scale(new Size(width, y)), style, exStyle);
     }
 
     public HWND Handle => _window.Handle;
 
     internal HotkeyBox HotkeyBoxFor(AppCommand command) => _hotkeys[command];
+
+    internal HWND HotkeyCheckFor(AppCommand command) => _hotkeyChecks[command];
 
     internal string HotkeyError(AppCommand command) => Text(_hotkeyErrors[command]);
 
@@ -155,7 +165,7 @@ internal sealed unsafe class OptionsWindow : IDisposable
     // What OK would submit right now; exposed so tests can drive the form without clicking.
     internal OptionsChoice Read()
     {
-        var hotkeys = _hotkeys.Where(h => h.Value.Value is not null).ToDictionary(h => h.Key, h => h.Value.Value!.Value);
+        var hotkeys = _hotkeys.Where(h => IsChecked(_hotkeyChecks[h.Key])).ToDictionary(h => h.Key, h => h.Value.Value);
         var format = Selected(_format);
         _ = int.TryParse(Text(_quality), out var quality);
         var settings = _initial.WithHotkeys(hotkeys) with
@@ -167,6 +177,7 @@ internal sealed unsafe class OptionsWindow : IDisposable
             AutoSaveOnCopy = IsChecked(_autoSave),
             IncludeCursor = IsChecked(_cursor),
             FullscreenAllMonitors = IsChecked(_allMonitors),
+            ShowLoupe = IsChecked(_loupe),
             LoupeZoom = OptionsRules.Picked(OptionsRules.LoupeZooms, Selected(_loupeZoom), _initial.LoupeZoom),
             LoupeSize = OptionsRules.Picked(LoupeSizeValues, Selected(_loupeSize), _initial.LoupeSize),
         };
@@ -271,7 +282,20 @@ internal sealed unsafe class OptionsWindow : IDisposable
             case IdFormat when notification == PInvoke.CBN_SELCHANGE:
                 UpdateQualityEnabled();
                 break;
+            case IdLoupe:
+                UpdateLoupeEnabled();
+                break;
+            case >= IdHotkeyChecks and < IdHotkeyChecks + 4:
+                var command = HotkeyRows[id - IdHotkeyChecks].Command;
+                PInvoke.EnableWindow(_hotkeys[command].Handle, IsChecked(_hotkeyChecks[command]));
+                break;
         }
+    }
+
+    private void UpdateLoupeEnabled()
+    {
+        PInvoke.EnableWindow(_loupeZoom, IsChecked(_loupe));
+        PInvoke.EnableWindow(_loupeSize, IsChecked(_loupe));
     }
 
     private void UpdateQualityEnabled() =>
@@ -335,9 +359,9 @@ internal sealed unsafe class OptionsWindow : IDisposable
     }
 
     // BS_AUTOCHECKBOX = 3.
-    private HWND Check(string text, bool value, int x, int y, int width)
+    private HWND Check(string text, bool value, int x, int y, int width, int id = 0)
     {
-        var check = Child("BUTTON", text, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)0x0003, new Rectangle(x, y, width, 24));
+        var check = Child("BUTTON", text, WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)0x0003, new Rectangle(x, y, width, 24), id);
         PInvoke.SendMessage(check, PInvoke.BM_SETCHECK, value ? (nuint)DLG_BUTTON_CHECK_STATE.BST_CHECKED : 0, 0);
         return check;
     }

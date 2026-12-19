@@ -100,4 +100,23 @@ public sealed class OptionsRulesTests
     {
         Assert.That(OptionsRules.Picked(OptionsRules.LoupeZooms, index, stored), Is.EqualTo(expected));
     }
+
+    [Test]
+    public void BlockingConflicts_UnchangedTakenHotkey_DoesNotBlock()
+    {
+        var current = HotkeyDefaults.Bindings;
+        var proposed = new Dictionary<AppCommand, Hotkey>(current) { [AppCommand.CaptureWindow] = new(HotkeyModifiers.Control, 0x78) };
+
+        var blocking = OptionsRules.BlockingConflicts([AppCommand.CaptureFullscreen, AppCommand.CaptureWindow], current, proposed);
+
+        Assert.That(blocking, Is.EqualTo(new[] { AppCommand.CaptureWindow }), "Shift+PrintScreen held by Lightshot was already so; only the new combo is refused");
+    }
+
+    [Test]
+    public void BlockingConflicts_NewlyEnabledTakenHotkey_Blocks()
+    {
+        var proposed = new Dictionary<AppCommand, Hotkey> { [AppCommand.RepeatRegion] = Hotkey.PrintScreen(HotkeyModifiers.Control) };
+
+        Assert.That(OptionsRules.BlockingConflicts([AppCommand.RepeatRegion], new Dictionary<AppCommand, Hotkey>(), proposed), Has.Count.EqualTo(1));
+    }
 }

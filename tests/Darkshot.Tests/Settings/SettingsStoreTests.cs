@@ -17,6 +17,7 @@ public sealed class SettingsStoreTests
             AnnotationColor = 0x00C7BE,
             LoupeZoom = 12,
             LoupeSize = 180,
+            ShowLoupe = false,
             SnippingHintShown = true,
         };
 

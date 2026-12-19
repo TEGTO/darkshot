@@ -63,6 +63,31 @@ public sealed class OverlayLayoutTests
     }
 
     [Test]
+    public void BorderDashes_Selection_RingOutsideWithSolidCorners()
+    {
+        var metrics = OverlayMetrics.ForDpi(96);
+        var selection = new Rectangle(100, 100, 47, 30);
+        var outer = Rectangle.Inflate(selection, metrics.Border, metrics.Border);
+
+        var dashes = OverlayLayout.BorderDashes(selection, metrics).ToList();
+        bool Covered(int x, int y) => dashes.Exists(d => d.Contains(x, y));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(dashes.TrueForAll(d => outer.Contains(d) && !d.IntersectsWith(selection)), Is.True, "only the ring outside the selection");
+            Assert.That(Covered(outer.Left, outer.Top) && Covered(outer.Right - 1, outer.Top) && Covered(outer.Left, outer.Bottom - 1) && Covered(outer.Right - 1, outer.Bottom - 1), Is.True, "corners");
+            Assert.That(Covered(outer.Left + metrics.Dash, outer.Top), Is.False, "a gap after the first dash");
+            Assert.That(SelectionChromeHoldsBorder(selection, metrics, outer), Is.True, "repaint area covers the border");
+        }
+    }
+
+    [Test]
+    public void Metrics_HighDpi_ScaleBorder()
+    {
+        Assert.That(OverlayMetrics.ForDpi(192).Border, Is.EqualTo(4));
+    }
+
+    [Test]
     public void SelectionChrome_CoversHandles()
     {
         var metrics = OverlayMetrics.ForDpi(96);
@@ -109,4 +134,7 @@ public sealed class OverlayLayoutTests
             Assert.That(metrics.LoupeSide, Is.GreaterThanOrEqualTo(OverlayMetrics.MinLoupeSide), "room for the coordinates");
         }
     }
+
+    private static bool SelectionChromeHoldsBorder(Rectangle selection, OverlayMetrics metrics, Rectangle outer) =>
+        OverlayLayout.SelectionChrome(selection, metrics).Contains(outer);
 }

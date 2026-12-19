@@ -50,6 +50,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
     private readonly ColorPicker _colors;
     private readonly NativeWindow _window;
     private readonly OverlayMetrics _metrics;
+    private readonly HCURSOR _crosshair;
     private readonly OverlayRenderer _renderer;
     private readonly TextMaskRenderer _text = new();
     private readonly OverlayState _state;
@@ -58,7 +59,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
     private bool _finished;
     private bool _disposed;
 
-    public OverlayWindow(CapturedScreen capture, FinishedHandler onFinished, AnnotationStyle? style = null, ColorPicker? colors = null, int loupeZoom = 8, int loupeSize = 120)
+    public OverlayWindow(CapturedScreen capture, FinishedHandler onFinished, AnnotationStyle? style = null, ColorPicker? colors = null, int loupeZoom = 8, int loupeSize = 120, bool showLoupe = true)
     {
         _capture = capture;
         _onFinished = onFinished;
@@ -73,7 +74,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
         _window = new NativeWindow("Darkshot.Overlay", options, HandleMessage);
 
         var dpi = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 14393) ? PInvoke.GetDpiForWindow(_window.Handle) : 96u;
-        _metrics = OverlayMetrics.ForDpi(dpi, loupeZoom, loupeSize);
+        _metrics = OverlayMetrics.ForDpi(dpi, loupeZoom, loupeSize, showLoupe);
+        _crosshair = Crosshair.Create(dpi);
         _renderer = new OverlayRenderer(capture, _metrics, dpi);
         _state = new OverlayState(new Rectangle(Point.Empty, capture.ScreenBounds.Size), _metrics.HandleSize);
         _session = new OverlaySession(_state, new AnnotationEditor(style ?? new AnnotationStyle(), _text.Render), _metrics, MonitorAt);
@@ -138,6 +140,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
         _renderer.Dispose();
         _text.Dispose();
         _capture.Dispose();
+        PInvoke.DestroyCursor(_crosshair);
         PInvoke.BufferedPaintUnInit();
     }
 
@@ -157,7 +160,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
             case PInvoke.WM_ERASEBKGND:
                 return 1; // the paint covers every pixel; erasing first would flash
             case PInvoke.WM_SETCURSOR when (lParam.Value & 0xFFFF) == HitClient:
-                PInvoke.SetCursor(PInvoke.LoadCursor(HINSTANCE.Null, CursorAt(_state.Cursor)));
+                var cursor = CursorAt(_state.Cursor);
+                PInvoke.SetCursor(cursor.Value == PInvoke.IDC_CROSS.Value && !_crosshair.IsNull ? _crosshair : PInvoke.LoadCursor(HINSTANCE.Null, cursor));
                 return 1;
             case PInvoke.WM_LBUTTONDOWN:
                 PInvoke.SetCapture(_window.Handle);

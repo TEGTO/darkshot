@@ -16,9 +16,12 @@ CloseClipboard
 CLSID_WICImagingFactory
 CoCreateInstance
 CoTaskMemFree
+CreateBitmap
+CreateCaret
 CreateCompatibleDC
 CreateDIBSection
 CreateFont
+CreateIconIndirect
 CreatePopupMenu
 CreateSolidBrush
 CreateStreamOnHGlobal
@@ -26,6 +29,8 @@ CreateWindowEx
 DefWindowProc
 DeleteDC
 DeleteObject
+DestroyCaret
+DestroyCursor
 DestroyIcon
 DestroyMenu
 DestroyWindow
@@ -63,6 +68,8 @@ GetSaveFileName
 GetSysColor
 GetSysColorBrush
 GetSystemMetrics
+GetSystemMetricsForDpi
+GetTextExtentPoint32W
 GetWindowLongPtr
 GetWindowRect
 GetWindowText
@@ -90,6 +97,7 @@ InvalidateRect
 IPropertyBag2
 IsDialogMessage
 IShellItem
+IsWindowEnabled
 IsZoomed
 IWICBitmapEncoder
 IWICBitmapFrameEncode
@@ -113,6 +121,7 @@ SendMessage
 SetBkColor
 SetBkMode
 SetCapture
+SetCaretPos
 SetClipboardData
 SetCursor
 SetFocus
@@ -126,6 +135,7 @@ SetWindowPos
 SetWindowText
 SHCreateItemFromParsingName
 Shell_NotifyIcon
+ShowCaret
 ShowWindow
 StretchBlt
 TrackMouseEvent
@@ -142,6 +152,7 @@ WM_CONTEXTMENU
 WM_CTLCOLORSTATIC
 WM_DISPLAYCHANGE
 WM_DPICHANGED
+WM_ENABLE
 WM_ERASEBKGND
 WM_GETDLGCODE
 WM_HOTKEY

@@ -32,6 +32,12 @@ internal static class OptionsRules
     public static int Picked(IReadOnlyList<int> choices, int index, int stored) =>
         index < 0 || index >= choices.Count || index == NearestIndex(choices, stored) ? stored : choices[index];
 
+    // Only a hotkey the user just changed is refused when another app holds it. One that was already taken (say, by
+    // Lightshot) stays as it was, unregistered like at startup, so it can't block saving everything else.
+    public static IReadOnlyList<AppCommand> BlockingConflicts(
+        IEnumerable<AppCommand> taken, IReadOnlyDictionary<AppCommand, Hotkey> current, IReadOnlyDictionary<AppCommand, Hotkey> proposed) =>
+        [.. taken.Where(c => !current.TryGetValue(c, out var before) || before != proposed[c])];
+
     public static OptionsErrors Validate(IReadOnlyDictionary<AppCommand, Hotkey> hotkeys, string saveFolder, string fileNamePattern)
     {
         var errors = new Dictionary<AppCommand, string>();

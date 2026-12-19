@@ -10,6 +10,7 @@ public sealed class OptionsWindowTests
 {
     private const uint WmCommand = 0x0111;
     private const nuint IdCancel = 2;
+    private const uint BmClick = 0x00F5;
     private readonly List<OptionsChoice> _applied = [];
     private OptionsErrors _answer = OptionsErrors.None;
     private int _closed;
@@ -41,6 +42,16 @@ public sealed class OptionsWindowTests
     }
 
     [Test]
+    public void Read_MagnifierOff_KeepsZoomAndSize()
+    {
+        using var window = new OptionsWindow(new AppSettings { ShowLoupe = false, LoupeZoom = 12 }, false, Apply, () => _closed++);
+
+        var settings = window.Read().Settings;
+
+        Assert.That((settings.ShowLoupe, settings.LoupeZoom), Is.EqualTo((false, 12)));
+    }
+
+    [Test]
     public void Read_HandEditedMagnifier_KeepsValues()
     {
         using var window = new OptionsWindow(new AppSettings { LoupeZoom = 10, LoupeSize = 150 }, false, Apply, () => _closed++);
@@ -51,23 +62,21 @@ public sealed class OptionsWindowTests
     }
 
     [Test]
-    public void HotkeyBox_KeyPresses_RecordAndClear()
+    public void HotkeyBox_KeyPresses_Record()
     {
         var box = _window.HotkeyBoxFor(AppCommand.CaptureRegion);
 
         PInvoke.SendMessage(box.Handle, PInvoke.WM_KEYDOWN, 0x78, 0); // F9
         var recorded = box.Value;
-        PInvoke.SendMessage(box.Handle, PInvoke.WM_KEYDOWN, 0x10, 0); // Shift alone: ignored
-        var afterModifier = box.Value;
-        PInvoke.SendMessage(box.Handle, PInvoke.WM_KEYDOWN, 0x08, 0); // Backspace
-        var cleared = box.Value;
+        PInvoke.SendMessage(box.Handle, PInvoke.WM_KEYDOWN, 0x10, 0); // Shift alone: waits for a key
+        PInvoke.SendMessage(box.Handle, PInvoke.WM_KEYDOWN, 0x08, 0); // Backspace: not a hotkey key
+        var afterOthers = box.Value;
         PInvoke.SendMessage(box.Handle, PInvoke.WM_KEYUP, 0x2C, 0); // PrintScreen only arrives as key-up
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(recorded, Is.EqualTo(new Hotkey(HotkeyModifiers.None, 0x78)));
-            Assert.That(afterModifier, Is.EqualTo(recorded));
-            Assert.That(cleared, Is.Null);
+            Assert.That(afterOthers, Is.EqualTo(recorded));
             Assert.That(box.Value, Is.EqualTo(Hotkey.PrintScreen()));
             Assert.That(_window.Read().Settings.RegionHotkey, Is.EqualTo("PrintScreen"));
         }
@@ -104,12 +113,44 @@ public sealed class OptionsWindowTests
         }
     }
 
-    // PW_RENDERFULLCONTENT reads the window itself, even while other windows cover it.
+    // PW_RENDERFULLCONTENT reads the window itself, even while other windows cover it. x = 2 skips the sunken edge.
     private static uint FramePixel(HWND box)
     {
         using var surface = new Darkshot.Native.DibSurface(new System.Drawing.Size(40, 20));
         PrintWindow(box, surface.Dc, 2);
-        return surface.Pixels()[40 * 10] & 0xFFFFFF;
+        return surface.Pixels()[(40 * 10) + 2] & 0xFFFFFF;
+    }
+
+    [Test]
+    public void HotkeyCheck_Unbound_ShowsDefaultGreyedAndUnticked()
+    {
+        var box = _window.HotkeyBoxFor(AppCommand.RepeatRegion);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(IsChecked(_window.HotkeyCheckFor(AppCommand.RepeatRegion)), Is.False);
+            Assert.That(IsWindowEnabled(box.Handle), Is.False);
+            Assert.That(box.Value, Is.EqualTo(Hotkey.PrintScreen(HotkeyModifiers.Control)), "the default, ready to tick");
+        }
+    }
+
+    [Test]
+    public void HotkeyCheck_Toggled_EnablesBoxAndBindsOrUnbinds()
+    {
+        var check = _window.HotkeyCheckFor(AppCommand.CaptureWindow);
+        var repeat = _window.HotkeyCheckFor(AppCommand.RepeatRegion);
+
+        PInvoke.SendMessage(check, BmClick, 0, 0);
+        PInvoke.SendMessage(repeat, BmClick, 0, 0);
+        var settings = _window.Read().Settings;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(IsWindowEnabled(_window.HotkeyBoxFor(AppCommand.CaptureWindow).Handle), Is.False);
+            Assert.That(settings.WindowHotkey, Is.Empty, "unticked: no hotkey");
+            Assert.That(IsWindowEnabled(_window.HotkeyBoxFor(AppCommand.RepeatRegion).Handle), Is.True);
+            Assert.That(settings.RepeatHotkey, Is.EqualTo("Ctrl+PrintScreen"), "ticked: the default");
+        }
     }
 
     [Test]
@@ -163,6 +204,12 @@ public sealed class OptionsWindowTests
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static extern bool IsWindowVisible(HWND hwnd);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool IsWindowEnabled(HWND hwnd);
+
+    private static bool IsChecked(HWND check) => PInvoke.SendMessage(check, PInvoke.BM_GETCHECK, 0, 0).Value == 1;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]

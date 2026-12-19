@@ -90,7 +90,7 @@ internal sealed unsafe class OverlayRenderer : IDisposable
                 }
             }
 
-            Frame(dc, Rectangle.Inflate(selection, 1, 1), _accent);
+            PaintBorder(dc, selection);
             if (state.Mode != OverlayMode.Creating)
             {
                 PaintHandles(dc, selection);
@@ -199,6 +199,21 @@ internal sealed unsafe class OverlayRenderer : IDisposable
     {
         var rect = ToRect(area);
         PInvoke.FrameRect(dc, &rect, brush);
+    }
+
+    // Violet dashes on a dark track: readable on light and dark screens alike.
+    private void PaintBorder(HDC dc, Rectangle selection)
+    {
+        var width = _metrics.Border;
+        var outer = Rectangle.Inflate(selection, width, width);
+        Fill(dc, outer with { Height = width }, _panel);
+        Fill(dc, outer with { Y = outer.Bottom - width, Height = width }, _panel);
+        Fill(dc, outer with { Width = width }, _panel);
+        Fill(dc, outer with { X = outer.Right - width, Width = width }, _panel);
+        foreach (var dash in OverlayLayout.BorderDashes(selection, _metrics))
+        {
+            Fill(dc, dash, _accent);
+        }
     }
 
     private void PaintHandles(HDC dc, Rectangle selection)

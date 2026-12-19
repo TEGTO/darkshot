@@ -45,7 +45,7 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 - FR-T3: **Right-click** opens the menu: Capture region · Capture fullscreen · Capture window · Options · Exit (as in Lightshot). Shortcuts are shown right-aligned.
 - FR-T4: When Explorer restarts (`TaskbarCreated`), the icon is added back.
 - FR-T5: Single instance per user session (named mutex). A second launch exits silently.
-- FR-T6: First run (no settings file yet): one info balloon says the app lives in the tray, names the region hotkey and points at right-click → Options. Setup starts the app with no window, so without it nothing visible happens after install.
+- FR-T6: First run (no settings file yet): one balloon says the app lives in the tray, names the region hotkey and points at right-click → Options. Setup starts the app with no window, so without it nothing visible happens after install. Every balloon shows the Darkshot icon, not the stock info/warning glyph.
 
 ### 4.2 Hotkeys
 
@@ -59,7 +59,7 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 | Active window capture | Alt+PrintScreen |
 | Repeat last region | Ctrl+PrintScreen |
 
-- FR-H3: If a hotkey is already taken, Options shows the conflict inline and the old binding stays. At startup, a failed registration shows one tray balloon.
+- FR-H3: If a hotkey is already taken by another app (e.g. Lightshot holds Shift+PrintScreen), Options refuses only a hotkey the user just changed, inline; an unchanged one stays unregistered, as at startup, and never blocks saving the rest. At startup, and after Options closes when a hotkey newly fails, one tray balloon lists the hotkeys that are taken.
 - FR-H4: If Windows 11's "Use the Print Screen key to open Snipping Tool" setting is explicitly on (`HKCU\Control Panel\Keyboard\PrintScreenKeyForSnippingEnabled = 1`), a startup balloon explains how to turn it off. It shows once; the settings file remembers that it was shown.
 
 ### 4.3 Capture modes
@@ -76,9 +76,10 @@ Upload, cloud, sharing links, "search similar", accounts, telemetry, an in-app u
 - FR-S1: The frozen screenshot is shown with a dark dim (about 50%). The selection area is shown undimmed.
 - FR-S2: Drag to create the selection, 8 handles to resize, drag inside to move, and arrow keys to nudge by 1 px (Shift+arrow: 10 px).
 - FR-S3: A size label (`W × H`) sits at the top-left corner of the selection.
-- FR-S4: A **magnifier loupe** near the cursor while selecting shows a zoomed pixel grid (default 8×, 120 px; both set in Options: 4/6/8/12/16× and Small 100 / Medium 120 / Large 180 px; never narrower than 100 px so the text fits), cursor coordinates and the hex color under the cursor. It hides once the selection is done.
+- FR-S4: A **magnifier loupe** (on by default, a checkbox in Options) near the cursor while selecting shows a zoomed pixel grid (default 8×, 120 px; both set in Options: 4/6/8/12/16× and Small 100 / Medium 120 / Large 180 px; never narrower than 100 px so the text fits), cursor coordinates and the hex color under the cursor. It hides once the selection is done.
 - FR-S5: Right-click or Esc with no selection closes the overlay. Esc with a selection clears the selection first, and a second Esc closes.
 - FR-S6: Double-click inside the selection copies and closes (same as Enter).
+- FR-S7: Over the selectable area the cursor is Darkshot's own crosshair: a white core with a dark outline and an open centre, sized for the DPI, so it shows on white and on the dim alike.
 
 ### 4.5 Annotations
 
@@ -126,13 +127,13 @@ One small native dialog, opened from the tray menu:
 
 - FR-OP1: Changes apply on OK. Cancel discards them.
 - FR-OP2: Settings live in `%APPDATA%\darkshot\settings.json` (readable JSON, comments allowed, unknown keys ignored, out-of-range values fall back). A corrupt file falls back to the defaults, logs a warning and is overwritten on the next save; a missing file is a normal first run. Writes go to a temporary file that is then swapped in.
-- FR-OP3: Hotkey fields: click and press the keys; Backspace or Delete leaves the action without a hotkey. A letter or digit needs Ctrl, Alt or Win (a bare key or Shift+key would be lost to every app). Duplicates and combinations another app holds are shown in red beside the field; nothing is applied until all are fixed (FR-H3). While Options is open, Darkshot's hotkeys are paused, so PrintScreen can be recorded.
+- FR-OP3: Each hotkey row has a checkbox (unticked = no hotkey; the field greys out and keeps its combination, or shows the default if none was set) and a field that works like a text box: sunken edge, a caret while focused, held modifiers shown live ("Ctrl+Shift+") until the key is pressed. A letter or digit needs Ctrl, Alt or Win (a bare key or Shift+key would be lost to every app). Duplicates and combinations another app holds are shown in red beside the field; nothing is applied until all are fixed (FR-H3). While Options is open, Darkshot's hotkeys are paused, so PrintScreen can be recorded.
 - FR-OP4: "Start with Windows" is the HKCU `Run` value itself, not a copy in the settings file. The first install turns it on; reinstalls and updates leave the user's choice; uninstall removes it. Dev builds (`dotnet run`) never touch it.
 - FR-OP5: The annotation colour and width, and the "Snipping Tool hint shown" flag, are stored in the same file but are not in the dialog.
 
 ## 5. UI / UX — very minimalist
 
-- Nothing over the capture except: the dim, the selection border (1 px violet `#8B5CF6`), the handles, the size label, the loupe and **two compact icon-only toolbars**.
+- Nothing over the capture except: the dim, the selection border (2 px violet `#8B5CF6` dashes on a dark track, solid corners), the handles, the size label, the loupe and **two compact icon-only toolbars**.
 - **Vertical toolbar** (right of the selection): Pen · Line · Arrow · Rectangle · Marker · Text · Color swatch.
 - **Horizontal toolbar** (below the selection): Undo · Pin · Copy · Save · Close.
 - The toolbars flip to the other side or inside the selection when they would leave the monitor. They never cross monitor edges.
@@ -221,5 +222,5 @@ Tooling matches the author's other .NET projects:
 ### Decided
 
 - Fullscreen and Active window captures stay instant: straight to the clipboard, no editor.
-- The magnifier zoom and size are configurable (FR-S4).
+- The magnifier can be turned off, and its zoom and size are configurable (FR-S4).
 - License: MIT.

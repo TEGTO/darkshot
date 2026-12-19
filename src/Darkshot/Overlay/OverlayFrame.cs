@@ -23,7 +23,7 @@ internal sealed record OverlayFrame(
     public static OverlayFrame Build(OverlaySession session, OverlayMetrics metrics, Func<string, Size> measureLabel, Func<Point, Rectangle> monitorAt)
     {
         var state = session.State;
-        var loupe = state.ShowLoupe ? LoupeFor(state, metrics, monitorAt) : null;
+        var loupe = state.ShowLoupe && metrics.LoupeEnabled ? LoupeFor(state, metrics, monitorAt) : null;
         if (state.Selection is not { Width: > 0, Height: > 0 } selection)
         {
             return new OverlayFrame(null, null, null, null, loupe);
