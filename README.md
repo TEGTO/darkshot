@@ -13,6 +13,8 @@ A screenshot tool for Windows, inspired by Lightshot but built for performance. 
 | Save | PNG, JPEG or BMP, with optional auto-save to a folder |
 | Pin | Keeps the screenshot on top of other windows |
 
+<br>
+
 ![A region selected over a landscape photo, annotated with a rectangle, an arrow and text, with the toolbars beside it](docs/images/showcase-annotate.jpg)
 
 ![The Shapes group opened into a row of tools, next to an ellipse and a highlighter stroke](docs/images/showcase-tools.jpg)
