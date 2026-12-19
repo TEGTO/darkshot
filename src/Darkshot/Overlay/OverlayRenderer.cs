@@ -120,7 +120,7 @@ internal sealed unsafe class OverlayRenderer : IDisposable
 
         if (frame.Selection is { } framed)
         {
-            PaintBorder(dc, framed);
+            PaintBorder(dc, framed, clip);
             if (state.Mode != OverlayMode.Creating)
             {
                 PaintHandles(dc, framed);
@@ -142,24 +142,24 @@ internal sealed unsafe class OverlayRenderer : IDisposable
             PaintBrush(dc, brush);
         }
 
-        if (frame is { Label: { } label, LabelText: { } text })
+        if (frame is { Label: { } label, LabelText: { } text } && clip.IntersectsWith(label))
         {
             Fill(dc, label, _panel);
             DrawText(dc, label, text, DRAW_TEXT_FORMAT.DT_CENTER | DRAW_TEXT_FORMAT.DT_VCENTER | DRAW_TEXT_FORMAT.DT_SINGLELINE);
         }
 
-        if (frame.Toolbars is { } toolbars)
+        if (frame.Toolbars is { } toolbars && (clip.IntersectsWith(toolbars.Vertical) || clip.IntersectsWith(toolbars.Horizontal) || frame.FlyoutArea?.IntersectsWith(clip) == true))
         {
             PaintToolbars(dc, bits, stride, clip, frame, toolbars);
         }
 
-        if (frame is { Tooltip: { } tooltip, TooltipText: { } tip })
+        if (frame is { Tooltip: { } tooltip, TooltipText: { } tip } && clip.IntersectsWith(tooltip))
         {
             Fill(dc, tooltip, _panel);
             DrawText(dc, tooltip, tip, DRAW_TEXT_FORMAT.DT_CENTER | DRAW_TEXT_FORMAT.DT_VCENTER | DRAW_TEXT_FORMAT.DT_SINGLELINE);
         }
 
-        if (frame.Loupe is { } loupe)
+        if (frame.Loupe is { } loupe && clip.IntersectsWith(loupe))
         {
             PaintLoupe(dc, loupe, state.Cursor);
         }
@@ -296,7 +296,7 @@ internal sealed unsafe class OverlayRenderer : IDisposable
     }
 
     // Violet dashes on a dark track: readable on light and dark screens alike.
-    private void PaintBorder(HDC dc, Rectangle selection)
+    private void PaintBorder(HDC dc, Rectangle selection, Rectangle clip)
     {
         var width = _metrics.Border;
         var outer = Rectangle.Inflate(selection, width, width);
@@ -304,7 +304,8 @@ internal sealed unsafe class OverlayRenderer : IDisposable
         Fill(dc, outer with { Y = outer.Bottom - width, Height = width }, _panel);
         Fill(dc, outer with { Width = width }, _panel);
         Fill(dc, outer with { X = outer.Right - width, Width = width }, _panel);
-        foreach (var dash in OverlayLayout.BorderDashes(selection, _metrics))
+        // Each paint covers a small piece; filling every dash of a big selection, clipped away or not, cost milliseconds.
+        foreach (var dash in OverlayLayout.BorderDashes(selection, _metrics).Where(clip.IntersectsWith))
         {
             Fill(dc, dash, _accent);
         }
@@ -330,8 +331,17 @@ internal sealed unsafe class OverlayRenderer : IDisposable
         {
             var center = SelectionGeometry.HandleCenter(selection, handle);
             var box = new Rectangle(center.X - (size / 2), center.Y - (size / 2), size, size);
-            Fill(dc, box, _accent);
+            // Hollow like Lightshot's: the screenshot shows through (not the border running under it), inside an accent
+            // ring with a dark outline so it stands out on any background.
+            var hole = Rectangle.Inflate(box, -2, -2);
+            PInvoke.BitBlt(dc, hole.X, hole.Y, hole.Width, hole.Height, _capture.DimmedDc, hole.X, hole.Y, ROP_CODE.SRCCOPY);
+            if (Rectangle.Intersect(hole, selection) is { IsEmpty: false } lit)
+            {
+                PInvoke.BitBlt(dc, lit.X, lit.Y, lit.Width, lit.Height, _capture.OriginalDc, lit.X, lit.Y, ROP_CODE.SRCCOPY);
+            }
+
             Frame(dc, box, _panel);
+            Frame(dc, Rectangle.Inflate(box, -1, -1), _accent);
         }
     }
 

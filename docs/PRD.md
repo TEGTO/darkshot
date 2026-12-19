@@ -133,7 +133,7 @@ One small native dialog, opened from the tray menu:
 
 ## 5. UI / UX — very minimalist
 
-- Nothing over the capture except: the dim, the selection border (2 px violet `#8B5CF6` dashes on a dark track, solid corners), the handles, the size label, the loupe and **two compact icon-only toolbars**.
+- Nothing over the capture except: the dim, the selection border (2 px violet `#8B5CF6` 4 px dashes on a dark track, solid corners), the handles (hollow 9 px squares: a violet ring with a dark outline, the screenshot showing through), the size label, the loupe and **two compact icon-only toolbars**.
 - **Vertical toolbar** (right of the selection), Photoshop-style groups: **Freehand** (Pen, Marker) · **Lines** (Line, Arrow) · **Shapes** (Rectangle, Filled rectangle, Ellipse, Triangle) · Text · Eraser · Color swatch. A group button shows its active or last-used tool and a small corner triangle; a click picks that tool, and holding it (300 ms) or clicking it while its tool is active opens a flyout row of the group's tools beside the bar (away from the selection, flipped at the monitor edge). Click a tool in the flyout, or hold, drag onto it and release; clicking anywhere else closes it.
 - **Horizontal toolbar** (below the selection): Undo · Pin · Copy · Save · Close.
 - The toolbars flip to the other side or inside the selection when they would leave the monitor. They never cross monitor edges.

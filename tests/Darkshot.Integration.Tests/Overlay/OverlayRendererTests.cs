@@ -53,8 +53,9 @@ public sealed class OverlayRendererTests
         {
             Assert.That(Rgb(20, 250), Is.EqualTo(0x645032u), "outside the selection must be dimmed to half");
             Assert.That(Rgb(180, 140), Is.EqualTo(0xC8A064u), "inside the selection must be the original pixels");
-            Assert.That(Rgb(180, Selected.Top - 1), Is.EqualTo(Accent), "the selection border must be the accent colour");
-            Assert.That(Rgb(Selected.Left, Selected.Top), Is.EqualTo(Accent), "a handle must sit on the corner");
+            Assert.That(Enumerable.Range(180, 10).Any(x => Rgb(x, Selected.Top - 1) == Accent), Is.True, "the selection border must have accent dashes");
+            Assert.That(Rgb(Selected.Left - 3, Selected.Top), Is.EqualTo(Accent), "a handle's ring must sit around the corner");
+            Assert.That(Rgb(Selected.Left, Selected.Top), Is.EqualTo(0xC8A064u), "the handle is hollow");
         }
     }
 

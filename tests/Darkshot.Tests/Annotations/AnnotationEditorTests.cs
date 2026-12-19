@@ -72,6 +72,21 @@ public sealed class AnnotationEditorTests
         Assert.That(dirty!.Value.Contains(new Rectangle(10, 10, 90, 90)), Is.True);
     }
 
+    [TestCase("Pen")]
+    [TestCase("Marker")]
+    [TestCase("Eraser")]
+    public void Drag_Freehand_ReturnsOnlyTheNewSegment(string tool)
+    {
+        _editor.Tool = Enum.Parse<Tool>(tool);
+        _editor.Begin(new Point(10, 10));
+        _editor.Drag(new Point(400, 10), shift: false);
+        var segment = ShapeGeometry.Bounds(_editor.Current! with { Points = [new PointF(400, 10), new PointF(400, 30)] });
+
+        var dirty = _editor.Drag(new Point(400, 30), shift: false);
+
+        Assert.That(dirty, Is.EqualTo(segment), "a long stroke must not repaint all of itself on every move");
+    }
+
     [Test]
     public void UndoRedo_RestoresShapesAndNewShapeClearsRedo()
     {

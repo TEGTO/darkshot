@@ -138,17 +138,19 @@ internal sealed class AnnotationEditor(AnnotationStyle style, Func<string, int, 
             return null;
         }
 
-        var before = ShapeGeometry.Bounds(Current);
         if (Current.Tool is Annotations.Tool.Pen or Annotations.Tool.Marker or Annotations.Tool.Eraser)
         {
+            var last = _stroke[^1];
             _stroke.Add(point);
             Current = Current with { Points = _stroke.ToArray() };
+
+            // Only the new segment changed: repainting the whole stroke on every move made long strokes lag.
+            return ShapeGeometry.Bounds(Current with { Points = [last, point] });
         }
-        else
-        {
-            var end = shift ? ShapeGeometry.Constrain(Current.Tool, _start, point) : point;
-            Current = Current with { Points = [_start, end] };
-        }
+
+        var before = ShapeGeometry.Bounds(Current);
+        var end = shift ? ShapeGeometry.Constrain(Current.Tool, _start, point) : point;
+        Current = Current with { Points = [_start, end] };
 
         return Rectangle.Union(before, ShapeGeometry.Bounds(Current));
     }
