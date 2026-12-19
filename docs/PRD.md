@@ -157,7 +157,7 @@ One small native dialog, opened from the tray menu:
 
 ## 7. Non-functional requirements
 
-- NFR-1 Repainting: only invalidate dirty rectangles (the strips between the old and new selection outlines, the toolbar, loupe and brush areas); each rectangle of the update region is painted on its own, double-buffered, straight after the input that changed it, so drags never trail the mouse. Never redraw the full virtual screen or the whole selection on mouse move.
+- NFR-1 Repainting: only invalidate dirty rectangles (the strips between the old and new selection outlines, the toolbar, loupe and brush areas); each rectangle of the update region is painted on its own into one shared buffer, which reaches the screen in a single blit clipped to the update region (piece-by-piece blits let the screen refresh in between, so a shape crossing several pieces flickered), straight after the input that changed it, so drags never trail the mouse. Never redraw the full virtual screen or the whole selection on mouse move.
 - NFR-2 Memory: delete all HBITMAPs and DCs when the overlay or a pin closes, then call `SetProcessWorkingSetSize(-1, -1)` to return to the idle budget (G4).
 - NFR-3 Idle: the main thread blocks in `GetMessage`. No timers, polling or background threads while idle.
 - NFR-4 No admin rights needed. Runs `asInvoker`.

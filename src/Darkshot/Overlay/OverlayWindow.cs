@@ -332,11 +332,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
         PAINTSTRUCT paint;
         var dc = PInvoke.BeginPaint(_window.Handle, &paint);
-        var bounds = paint.rcPaint;
-        foreach (var clip in parts ?? [Rectangle.FromLTRB(bounds.left, bounds.top, bounds.right, bounds.bottom)])
-        {
-            PaintArea(dc, clip);
-        }
+        var bounds = Rectangle.FromLTRB(paint.rcPaint.left, paint.rcPaint.top, paint.rcPaint.right, paint.rcPaint.bottom);
+        PaintAreas(dc, bounds, parts ?? [bounds]);
 
         PInvoke.EndPaint(_window.Handle, &paint);
     }
@@ -368,25 +365,40 @@ internal sealed unsafe class OverlayWindow : IDisposable
         return result;
     }
 
-    private void PaintArea(HDC dc, Rectangle clip)
+    // All pieces go into one buffer that reaches the screen in a single blit (clipped to the update region by BeginPaint):
+    // blitting piece by piece let the screen refresh in between, so a shape crossing several pieces flickered.
+    private void PaintAreas(HDC dc, Rectangle bounds, Rectangle[] clips)
     {
-        var target = new RECT { left = clip.Left, top = clip.Top, right = clip.Right, bottom = clip.Bottom };
+        var target = new RECT { left = bounds.Left, top = bounds.Top, right = bounds.Right, bottom = bounds.Bottom };
         HDC buffer;
         // Top-down DIB so the rasterizer can write the buffer's pixels directly.
         var bufferedPaint = PInvoke.BeginBufferedPaint(dc, &target, BP_BUFFERFORMAT.BPBF_TOPDOWNDIB, null, &buffer);
         if (bufferedPaint == 0)
         {
-            _renderer.Paint(dc, [], 0, clip, _session, _frame); // no buffer available: draw directly rather than not at all
+            foreach (var clip in clips)
+            {
+                _renderer.Paint(dc, [], 0, clip, _session, _frame); // no buffer available: draw directly rather than not at all
+            }
+
+            return;
         }
-        else
+
+        RGBQUAD* bits;
+        int stride;
+        var hasBits = PInvoke.GetBufferedPaintBits(bufferedPaint, &bits, &stride).Succeeded;
+        foreach (var clip in clips)
         {
-            RGBQUAD* bits;
-            int stride;
-            var pixels = PInvoke.GetBufferedPaintBits(bufferedPaint, &bits, &stride).Succeeded
-                ? new Span<uint>(bits, stride * clip.Height)
+            var pixels = hasBits
+                ? new Span<uint>((uint*)bits + ((clip.Y - bounds.Y) * stride) + (clip.X - bounds.X), ((clip.Height - 1) * stride) + clip.Width)
                 : [];
+
+            // Chrome drawn for one piece must not spill over pieces already painted.
+            var saved = PInvoke.SaveDC(buffer);
+            PInvoke.IntersectClipRect(buffer, clip.Left, clip.Top, clip.Right, clip.Bottom);
             _renderer.Paint(buffer, pixels, stride, clip, _session, _frame);
-            PInvoke.EndBufferedPaint(bufferedPaint, true);
+            PInvoke.RestoreDC(buffer, saved);
         }
+
+        PInvoke.EndBufferedPaint(bufferedPaint, true);
     }
 }
