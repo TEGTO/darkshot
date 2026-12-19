@@ -325,7 +325,7 @@ public sealed class OverlaySessionTests
     }
 
     [Test]
-    public void GroupButton_ClickedWhileActive_OpensTheFlyout()
+    public void GroupButton_ClickedWhileActive_TurnsTheToolOff()
     {
         Click(ToolbarButton.Lines);
 
@@ -333,16 +333,29 @@ public sealed class OverlaySessionTests
 
         using (Assert.EnterMultipleScope())
         {
+            Assert.That(_session.Editor.Tool, Is.Null, "back to moving the selection");
+            Assert.That(_session.Flyout, Is.Null);
+        }
+    }
+
+    [Test]
+    public void GroupButton_HeldWhileActive_OpensTheFlyoutKeepingTheTool()
+    {
+        Click(ToolbarButton.Lines);
+
+        OpenFlyout(ToolbarButton.Lines);
+
+        using (Assert.EnterMultipleScope())
+        {
             Assert.That(_session.Flyout, Is.EqualTo(ToolbarButton.Lines));
-            Assert.That(_session.Editor.Tool, Is.EqualTo(Tool.Line), "still the same tool");
+            Assert.That(_session.Editor.Tool, Is.EqualTo(Tool.Line));
         }
     }
 
     [Test]
     public void Flyout_PickingATool_UsesItAndTheGroupRemembersIt()
     {
-        Click(ToolbarButton.Shapes);
-        Click(ToolbarButton.Shapes);
+        OpenFlyout(ToolbarButton.Shapes);
         var flyout = _session.FlyoutArea!.Value;
 
         _session.MouseDown(new Point(flyout.X + (2 * OverlayMetrics.ForDpi(96).ButtonSize) + 2, flyout.Y + 2));
@@ -373,8 +386,7 @@ public sealed class OverlaySessionTests
     [Test]
     public void Flyout_ClickElsewhere_ClosesIt()
     {
-        Click(ToolbarButton.Lines);
-        Click(ToolbarButton.Lines);
+        OpenFlyout(ToolbarButton.Lines);
 
         _session.MouseDown(new Point(600, 500));
 
@@ -392,6 +404,15 @@ public sealed class OverlaySessionTests
             Assert.That(_session.Editor.Tool.ToString(), Is.EqualTo(tool));
             Assert.That(_session.Shown(ToolbarButton.Shapes).ToString(), Is.EqualTo(tool));
         }
+    }
+
+    // Press, the hold timer fires, release on the button itself.
+    private void OpenFlyout(ToolbarButton button)
+    {
+        var point = _session.Toolbars!.Area(button).Location + new Size(2, 2);
+        _session.MouseDown(point);
+        _session.HoldElapsed();
+        _session.MouseUp(point, shift: false);
     }
 
     private SessionResult Click(ToolbarButton button)

@@ -13,6 +13,7 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
     // The tool each group button stands for: the last one picked from it.
     private readonly Dictionary<ToolbarButton, Tool> _chosen = [];
     private ToolbarButton? _holding;
+    private bool _releaseTurnsOff; // pressed while its tool was active: a click (not a hold) turns the tool off
 
     public OverlayState State { get; } = state;
 
@@ -97,6 +98,12 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
     public SessionResult MouseUp(Point point, bool shift)
     {
         _holding = null; // released before the hold timer: it was a plain click
+        if (_releaseTurnsOff)
+        {
+            _releaseTurnsOff = false;
+            return new SessionResult(Dirty: Deselect());
+        }
+
         if (Flyout is not null && FlyoutAt(point) is { } picked)
         {
             return Pick(picked); // held open, dragged onto a tool, released: Photoshop's gesture
@@ -185,10 +192,11 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
     {
         Flyout = _holding ?? Flyout;
         _holding = null;
+        _releaseTurnsOff = false;
         return default;
     }
 
-    // A single tool toggles; a group picks the tool it stands for, and opens its flyout if held or already active.
+    // A tool button toggles its tool; a group picks the tool it stands for and opens its flyout when held.
     private SessionResult Press(ToolbarButton button)
     {
         if (Toolbars.ToolsOf(button) is { Length: > 0 } tools)
@@ -198,10 +206,12 @@ internal sealed class OverlaySession(OverlayState state, AnnotationEditor editor
                 return Editor.Tool == tools[0] ? new SessionResult(Dirty: Deselect()) : Pick(tools[0]);
             }
 
+            // Like any tool button, a click on the active one turns it off; holding it still opens the flyout.
             if (Editor.Tool is { } active && tools.Contains(active))
             {
-                Flyout = button;
-                return default;
+                _holding = button;
+                _releaseTurnsOff = true;
+                return new SessionResult(StartHold: true);
             }
 
             var result = Pick(Shown(button));
