@@ -1,4 +1,4 @@
-# Darkshot
+# Darkshot <img src="assets/logo.svg" alt="" width="32" height="32" align="center">
 
 A screenshot tool for Windows, inspired by Lightshot but built for performance. It is fully offline, with no upload, account or telemetry, so a screenshot can never be published to the internet by accident.
 
@@ -7,11 +7,17 @@ A screenshot tool for Windows, inspired by Lightshot but built for performance. 
 | Feature | What it does |
 |---|---|
 | Capture | Region, full monitor, active window, or repeat the last region |
-| Draw | Pen, line, arrow, rectangle, highlighter and text, with undo/redo |
+| Draw | Pen, highlighter, line, arrow, rectangle, filled rectangle, ellipse, triangle, text and eraser, with undo/redo |
 | Magnifier | Zoomed pixel grid next to the cursor for precise selection |
 | Copy | To the clipboard, ready to paste anywhere |
 | Save | PNG, JPEG or BMP, with optional auto-save to a folder |
 | Pin | Keeps the screenshot on top of other windows |
+
+![A region selected over a landscape photo, annotated with a rectangle, an arrow and text, with the toolbars beside it](docs/images/showcase-annotate.jpg)
+
+![The Shapes group opened into a row of tools, next to an ellipse and a highlighter stroke](docs/images/showcase-tools.jpg)
+
+<sub>Photos by Julian Lupyan, CC0, via Wikimedia Commons: [Urbino at late sunset](https://commons.wikimedia.org/wiki/File:Landscape_South_of_Urbino,_Taken_from_Parco_della_Resistenza_at_Late_Sunset.jpg), [Emilia-Romagna](https://commons.wikimedia.org/wiki/File:Landscape_in_Emilia-Romagna.jpg).</sub>
 
 ## Install
 
