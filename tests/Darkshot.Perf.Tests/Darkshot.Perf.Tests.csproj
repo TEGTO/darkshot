@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- LibraryImport source generator emits unsafe marshalling stubs. -->
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
   <!-- Doubles as a BenchmarkDotNet console app, so it needs its own Main instead of the test SDK's. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

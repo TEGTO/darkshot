@@ -1,5 +1,5 @@
-using System.Drawing;
 using Darkshot.Overlay;
+using System.Drawing;
 
 namespace Darkshot.Tests.Overlay;
 
@@ -52,7 +52,7 @@ public sealed class SelectionGeometryTests
     {
         var parts = SelectionGeometry.Subtract(Rectangle.FromLTRB(0, 0, 100, 100), Rectangle.FromLTRB(10, 20, 100, 100)).ToArray();
 
-        Assert.That(parts, Is.EquivalentTo(new[] { Rectangle.FromLTRB(0, 0, 100, 20), Rectangle.FromLTRB(0, 20, 10, 100) }));
+        Assert.That(parts, Is.EquivalentTo([Rectangle.FromLTRB(0, 0, 100, 20), Rectangle.FromLTRB(0, 20, 10, 100)]));
     }
 
     [Test]
@@ -60,7 +60,7 @@ public sealed class SelectionGeometryTests
     {
         var a = Rectangle.FromLTRB(0, 0, 10, 10);
 
-        Assert.That(SelectionGeometry.Subtract(a, Rectangle.FromLTRB(10, 0, 20, 10)), Is.EqualTo(new[] { a }));
+        Assert.That(SelectionGeometry.Subtract(a, Rectangle.FromLTRB(10, 0, 20, 10)), Is.EqualTo([a]));
     }
 
     [Test]

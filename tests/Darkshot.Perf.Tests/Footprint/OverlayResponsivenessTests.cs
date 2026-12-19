@@ -1,8 +1,8 @@
+using Darkshot.Capture;
+using Darkshot.Overlay;
 using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
-using Darkshot.Capture;
-using Darkshot.Overlay;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 
@@ -13,7 +13,7 @@ namespace Darkshot.Perf.Tests.Footprint;
 // scales with the stroke (repainting all of it on every move), whatever the machine's speed.
 [Category("Footprint")]
 [NonParallelizable]
-public sealed class OverlayResponsivenessTests
+public sealed partial class OverlayResponsivenessTests
 {
     private const int Moves = 600;
     private const nint PerMonitorAwareV2 = -4;
@@ -123,7 +123,7 @@ public sealed class OverlayResponsivenessTests
         return sorted[sorted.Length / 2];
     }
 
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetProcessDpiAwarenessContext(nint context);
+    private static partial bool SetProcessDpiAwarenessContext(nint context);
 }

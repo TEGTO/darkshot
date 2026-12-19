@@ -1,6 +1,6 @@
-using System.Drawing;
 using Darkshot.Annotations;
 using Darkshot.Overlay;
+using System.Drawing;
 
 namespace Darkshot.Tests.Overlay;
 

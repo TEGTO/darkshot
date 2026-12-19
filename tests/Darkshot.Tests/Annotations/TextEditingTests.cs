@@ -1,5 +1,5 @@
-using System.Drawing;
 using Darkshot.Annotations;
+using System.Drawing;
 
 namespace Darkshot.Tests.Annotations;
 
@@ -13,8 +13,10 @@ public sealed class TextEditingTests
     [SetUp]
     public void SetUp()
     {
-        _editor = new AnnotationEditor(new AnnotationStyle(), (text, height) => new TextMask(text.Length * 10, height, new byte[text.Length * 10 * height]));
-        _editor.Tool = Tool.Text;
+        _editor = new AnnotationEditor(new AnnotationStyle(), (text, height) => new TextMask(text.Length * 10, height, new byte[text.Length * 10 * height]))
+        {
+            Tool = Tool.Text
+        };
     }
 
     [Test]
@@ -111,8 +113,11 @@ public sealed class TextEditingTests
         _editor.Drag(new Point(Origin.X + 31, Origin.Y + 5), shift: false);
         _editor.End();
 
-        Assert.That(_editor.Highlight?.Left, Is.EqualTo(Origin.X + 10));
-        Assert.That(_editor.Highlight?.Width, Is.EqualTo(20));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_editor.Highlight?.Left, Is.EqualTo(Origin.X + 10));
+            Assert.That(_editor.Highlight?.Width, Is.EqualTo(20));
+        }
     }
 
     [Test]

@@ -1,6 +1,6 @@
-using System.Buffers.Binary;
 using Darkshot.Output;
 using Darkshot.Settings;
+using System.Buffers.Binary;
 
 namespace Darkshot.Integration.Tests.Output;
 
@@ -33,7 +33,7 @@ public sealed class WicEncoderTests
     [Test]
     public void Encode_JpegQuality_ChangesSize()
     {
-        var noisy = new RasterImage(64, 64, Enumerable.Range(0, 64 * 64).Select(i => (uint)(i * 2654435761u) | 0xFF000000).ToArray());
+        var noisy = new RasterImage(64, 64, [.. Enumerable.Range(0, 64 * 64).Select(i => (uint)(i * 2654435761u) | 0xFF000000)]);
 
         var low = WicEncoder.Encode(noisy, ImageFormat.Jpeg, 10);
         var high = WicEncoder.Encode(noisy, ImageFormat.Jpeg, 100);

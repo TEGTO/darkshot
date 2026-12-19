@@ -6,7 +6,7 @@ using Windows.Win32.Foundation;
 namespace Darkshot.Integration.Tests.Settings;
 
 [NonParallelizable]
-public sealed class OptionsWindowTests
+public sealed partial class OptionsWindowTests
 {
     private const uint WmCommand = 0x0111;
     private const nuint IdCancel = 2;
@@ -201,19 +201,17 @@ public sealed class OptionsWindowTests
         Assert.That(work.Contains(System.Drawing.Rectangle.FromLTRB(bounds.left, bounds.top, bounds.right, bounds.bottom)), Is.True);
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [System.Runtime.InteropServices.LibraryImport("user32.dll")]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    private static extern bool IsWindowVisible(HWND hwnd);
+    private static partial bool IsWindowVisible(nint hwnd);
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    private static extern bool IsWindowEnabled(HWND hwnd);
+    private static bool IsWindowEnabled(HWND hwnd) => PInvoke.IsWindowEnabled(hwnd);
 
     private static bool IsChecked(HWND check) => PInvoke.SendMessage(check, PInvoke.BM_GETCHECK, 0, 0).Value == 1;
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [System.Runtime.InteropServices.LibraryImport("user32.dll")]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    private static extern bool PrintWindow(HWND hwnd, Windows.Win32.Graphics.Gdi.HDC dc, uint flags);
+    private static partial bool PrintWindow(nint hwnd, nint dc, uint flags);
 
     private static nint DialogCode(HWND box, nuint key)
     {

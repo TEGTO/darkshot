@@ -1,9 +1,9 @@
+using Darkshot.Native;
+using Darkshot.Output;
 using System.Drawing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
-using Darkshot.Native;
-using Darkshot.Output;
 using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Darkshot.Capture;

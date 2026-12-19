@@ -12,6 +12,7 @@ internal sealed unsafe class DibSurface : IDisposable
     private readonly HGDIOBJ _previous;
     private readonly void* _bits;
     private readonly int _pixelCount;
+    private bool _disposed;
 
     public DibSurface(Size size)
     {
@@ -43,10 +44,21 @@ internal sealed unsafe class DibSurface : IDisposable
 
     public HDC Dc { get; }
 
-    public Span<uint> Pixels() => new(_bits, _pixelCount);
+    // The span points into GDI memory the GC doesn't track: after Dispose it would be a use-after-free.
+    public Span<uint> Pixels()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return new(_bits, _pixelCount);
+    }
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         PInvoke.SelectObject(Dc, _previous);
         PInvoke.DeleteDC(Dc);
         PInvoke.DeleteObject(new HGDIOBJ(_bitmap.Value));

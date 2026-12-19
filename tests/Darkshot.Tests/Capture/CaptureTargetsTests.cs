@@ -1,5 +1,5 @@
-using System.Drawing;
 using Darkshot.Capture;
+using System.Drawing;
 
 namespace Darkshot.Tests.Capture;
 

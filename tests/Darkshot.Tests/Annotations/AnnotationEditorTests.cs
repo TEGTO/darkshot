@@ -1,5 +1,5 @@
-using System.Drawing;
 using Darkshot.Annotations;
+using System.Drawing;
 
 namespace Darkshot.Tests.Annotations;
 
@@ -54,7 +54,7 @@ public sealed class AnnotationEditorTests
         var shape = _editor.Shapes[0];
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(shape.Points, Is.EqualTo(new[] { new PointF(10, 10), new PointF(60, 10) }), "Shift snapped it horizontal");
+            Assert.That(shape.Points, Is.EqualTo([new PointF(10, 10), new PointF(60, 10)]), "Shift snapped it horizontal");
             Assert.That(shape.Color, Is.EqualTo(0x00FF00u));
             Assert.That(shape.Width, Is.EqualTo(3));
         }

@@ -1,13 +1,13 @@
-using System.Runtime.InteropServices;
 using Darkshot.Native;
 using Darkshot.Output;
 using Darkshot.Settings;
+using System.Runtime.InteropServices;
 
 namespace Darkshot.Integration.Tests.Output;
 
 // Uses the real clipboard: whatever was on it before the run is replaced.
 [NonParallelizable]
-public sealed class ImageOutputTests
+public sealed partial class ImageOutputTests
 {
     private const uint CfDib = 8;
     private static readonly RasterImage Image = new(3, 2, [1, 2, 3, 4, 5, 6]);
@@ -97,24 +97,27 @@ public sealed class ImageOutputTests
         }
     }
 
-    [DllImport("user32.dll")]
-    private static extern bool OpenClipboard(nint owner);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool OpenClipboard(nint owner);
 
-    [DllImport("user32.dll")]
-    private static extern bool CloseClipboard();
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseClipboard();
 
-    [DllImport("user32.dll")]
-    private static extern nint GetClipboardData(uint format);
+    [LibraryImport("user32.dll")]
+    private static partial nint GetClipboardData(uint format);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern uint RegisterClipboardFormatW(string name);
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial uint RegisterClipboardFormatW(string name);
 
-    [DllImport("kernel32.dll")]
-    private static extern nint GlobalLock(nint memory);
+    [LibraryImport("kernel32.dll")]
+    private static partial nint GlobalLock(nint memory);
 
-    [DllImport("kernel32.dll")]
-    private static extern bool GlobalUnlock(nint memory);
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GlobalUnlock(nint memory);
 
-    [DllImport("kernel32.dll")]
-    private static extern nuint GlobalSize(nint memory);
+    [LibraryImport("kernel32.dll")]
+    private static partial nuint GlobalSize(nint memory);
 }

@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace Darkshot.Integration.Tests;
 
 // Opens a real modal dialog on its own STA thread, waits for it, then presses OK or Cancel through window messages.
-internal static class DialogDriver
+internal static partial class DialogDriver
 {
     public const nuint IdOk = 1;
     public const nuint IdCancel = 2;
@@ -38,11 +38,13 @@ internal static class DialogDriver
             var found = nint.Zero;
             if (threadId() is var id and not 0)
             {
-                EnumThreadWindows(id, (hwnd, _) =>
+                EnumWindowsProc callback = (hwnd, _) =>
                 {
                     found = IsWindowVisible(hwnd) ? hwnd : nint.Zero;
                     return found == nint.Zero;
-                }, 0);
+                };
+                EnumThreadWindows(id, Marshal.GetFunctionPointerForDelegate(callback), 0);
+                GC.KeepAlive(callback);
             }
 
             if (found != nint.Zero)
@@ -58,18 +60,18 @@ internal static class DialogDriver
 
     private delegate bool EnumWindowsProc(nint hwnd, nint lParam);
 
-    [DllImport("kernel32.dll")]
-    private static extern uint GetCurrentThreadId();
+    [LibraryImport("kernel32.dll")]
+    private static partial uint GetCurrentThreadId();
 
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool EnumThreadWindows(uint threadId, EnumWindowsProc callback, nint lParam);
+    private static partial bool EnumThreadWindows(uint threadId, nint callback, nint lParam);
 
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsWindowVisible(nint hwnd);
+    private static partial bool IsWindowVisible(nint hwnd);
 
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool PostMessageW(nint hwnd, uint msg, nuint wParam, nint lParam);
+    private static partial bool PostMessageW(nint hwnd, uint msg, nuint wParam, nint lParam);
 }

@@ -4,7 +4,7 @@ namespace Darkshot.Integration.Tests.Overlay;
 
 // Every frame the compositor presents on the primary monitor (Desktop Duplication): what the user actually sees,
 // unlike a screen BitBlt, which waits for the compositor and so never catches a frame missing part of an update.
-internal sealed class PresentedFrames : IDisposable
+internal sealed partial class PresentedFrames : IDisposable
 {
     private const int WaitTimeout = unchecked((int)0x887A0027); // DXGI_ERROR_WAIT_TIMEOUT
     private static readonly Guid IidDxgiDevice = new("54ec77fa-1377-44e6-8c32-88fd5f44c84c");
@@ -197,6 +197,6 @@ internal sealed class PresentedFrames : IDisposable
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate void UnmapFn(nint self, nint resource, uint subresource);
 
-    [DllImport("d3d11.dll")]
-    private static extern int D3D11CreateDevice(nint adapter, int driverType, nint software, uint flags, nint levels, uint count, uint sdk, out nint device, out int level, out nint context);
+    [LibraryImport("d3d11.dll")]
+    private static partial int D3D11CreateDevice(nint adapter, int driverType, nint software, uint flags, nint levels, uint count, uint sdk, out nint device, out int level, out nint context);
 }

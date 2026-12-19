@@ -1,7 +1,7 @@
-using System.Drawing;
 using Darkshot.Capture;
 using Darkshot.Output;
 using Darkshot.Pin;
+using System.Drawing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 
@@ -25,7 +25,7 @@ public sealed class PinWindowTests
     {
         _closed.Clear();
         _actions.Clear();
-        var image = new RasterImage(120, 80, Enumerable.Repeat(0xFF000000 | Teal, 120 * 80).ToArray());
+        var image = new RasterImage(120, 80, [.. Enumerable.Repeat(0xFF000000 | Teal, 120 * 80)]);
         _pin = new PinWindow(image, Where, (pin, action) =>
         {
             _actions.Add(action);
@@ -77,7 +77,7 @@ public sealed class PinWindowTests
 
         Send(PInvoke.WM_LBUTTONUP, 0, Coords(close.X + 3, close.Y + 3));
 
-        Assert.That(_closed, Is.EqualTo(new[] { _pin }));
+        Assert.That(_closed, Is.EqualTo([_pin]));
     }
 
     [Test]
@@ -90,7 +90,7 @@ public sealed class PinWindowTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(_actions, Is.EqualTo(new[] { PinAction.Copy }));
+            Assert.That(_actions, Is.EqualTo([PinAction.Copy]));
             Assert.That(_closed, Is.Empty);
         }
     }

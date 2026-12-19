@@ -109,7 +109,7 @@ public sealed class OptionsRulesTests
 
         var blocking = OptionsRules.BlockingConflicts([AppCommand.CaptureFullscreen, AppCommand.CaptureWindow], current, proposed);
 
-        Assert.That(blocking, Is.EqualTo(new[] { AppCommand.CaptureWindow }), "Shift+PrintScreen held by Lightshot was already so; only the new combo is refused");
+        Assert.That(blocking, Is.EqualTo([AppCommand.CaptureWindow]), "Shift+PrintScreen held by Lightshot was already so; only the new combo is refused");
     }
 
     [Test]

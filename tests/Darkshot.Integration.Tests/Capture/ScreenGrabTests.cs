@@ -1,6 +1,7 @@
-using System.Drawing;
-using System.Runtime.InteropServices;
 using Darkshot.Capture;
+using System.Drawing;
+using Windows.Win32;
+using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Darkshot.Integration.Tests.Capture;
 
@@ -60,22 +61,9 @@ public sealed class ScreenGrabTests
         Assert.That(window is null || window.ClassName.Length > 0, Is.True);
     }
 
-    private static bool CursorShowing()
+    private static unsafe bool CursorShowing()
     {
-        var info = new CursorInfo { Size = Marshal.SizeOf<CursorInfo>() };
-        return GetCursorInfo(ref info) && info.Flags == 1;
+        var info = new CURSORINFO { cbSize = (uint)sizeof(CURSORINFO) };
+        return PInvoke.GetCursorInfo(&info) && info.flags == CURSORINFO_FLAGS.CURSOR_SHOWING;
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct CursorInfo
-    {
-        public int Size;
-        public int Flags;
-        public nint Cursor;
-        public Point Position;
-    }
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetCursorInfo(ref CursorInfo info);
 }

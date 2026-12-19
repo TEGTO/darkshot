@@ -1,6 +1,6 @@
-using System.Drawing;
 using BenchmarkDotNet.Attributes;
 using Darkshot.Capture;
+using System.Drawing;
 
 namespace Darkshot.Perf.Tests.Benchmarks;
 
@@ -17,7 +17,7 @@ public class CaptureBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        _source = Enumerable.Range(0, Pixels).Select(i => (uint)i * 2654435761u).ToArray();
+        _source = [.. Enumerable.Range(0, Pixels).Select(i => (uint)i * 2654435761u)];
         _target = new uint[Pixels];
     }
 
@@ -26,7 +26,7 @@ public class CaptureBenchmarks
 
     // Real BitBlt of this machine's virtual screen plus dimming: the whole pre-overlay cost.
     [Benchmark]
-    public void CaptureVirtualScreen()
+    public static void CaptureVirtualScreen()
     {
         using var capture = CapturedScreen.Capture(CapturedScreen.VirtualScreen());
     }

@@ -1,6 +1,6 @@
-using System.Drawing;
 using Darkshot.Native;
 using Darkshot.Output;
+using System.Drawing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Dwm;
@@ -22,7 +22,7 @@ internal static unsafe class ScreenGrab
         }
         finally
         {
-            PInvoke.ReleaseDC(HWND.Null, screen);
+            _ = PInvoke.ReleaseDC(HWND.Null, screen);
         }
 
         if (includeCursor)

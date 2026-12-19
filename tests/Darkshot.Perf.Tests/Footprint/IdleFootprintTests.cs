@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using Darkshot.TestSupport;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace Darkshot.Perf.Tests.Footprint;
@@ -7,7 +7,7 @@ namespace Darkshot.Perf.Tests.Footprint;
 // Measures the real Native AOT build (artifacts/publish), not the JIT test build: only that one has the shipped footprint.
 [Category("Footprint")]
 [NonParallelizable]
-public sealed class IdleFootprintTests
+public sealed partial class IdleFootprintTests
 {
     private const long MaxIdlePrivateBytes = 6 * 1024 * 1024;
     private static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(3);
@@ -56,7 +56,7 @@ public sealed class IdleFootprintTests
         var exe = PublishedExe();
         Assume.That(File.Exists(exe), Is.True, $"published exe not found at {exe}; run publish.sh or dotnet publish first");
         // Fail, not skip: publish.sh must never treat an unmeasured build as within budget.
-        Assert.That(FindWindowW("Darkshot.Main", null) == 0, Is.True, "another Darkshot is already running; close it first");
+        Assert.That(FindWindowW("Darkshot.Main", null), Is.EqualTo(0), "another Darkshot is already running; close it first");
 
         _settings = new UserSettingsGuard();
 
@@ -175,9 +175,9 @@ public sealed class IdleFootprintTests
         await TestContext.Out.WriteLineAsync($"Private bytes idle / after capture: {idleBytes / 1024} KB / {afterBytes / 1024} KB");
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(overlay != 0, Is.True, "overlay window never appeared");
+            Assert.That(overlay, Is.Not.Zero, "overlay window never appeared");
             Assert.That(shown, Is.LessThanOrEqualTo(MaxHotkeyToOverlay), "G3: hotkey to visible overlay");
-            Assert.That(FindWindowW("Darkshot.Overlay", null) == 0, Is.True, "Esc without a selection must close the overlay");
+            Assert.That(FindWindowW("Darkshot.Overlay", null), Is.EqualTo(0), "Esc without a selection must close the overlay");
             Assert.That(afterBytes - idleBytes, Is.LessThanOrEqualTo(MaxGrowthAfterCapture), "G4: memory must return to idle after the overlay closes");
         }
     }
@@ -199,7 +199,7 @@ public sealed class IdleFootprintTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(_app.HasExited, Is.False, "the app must survive drawing and copying");
-            Assert.That(FindWindowW("Darkshot.Overlay", null) == 0, Is.True, "Enter must copy and close");
+            Assert.That(FindWindowW("Darkshot.Overlay", null), Is.EqualTo(0), "Enter must copy and close");
             Assert.That(size, Is.EqualTo((100, 50)), "clipboard CF_DIB size");
             // The first copy loads WIC/COM once and keeps it; any growth on later copies would be a leak.
             Assert.That(afterSecond - afterFirst, Is.LessThanOrEqualTo(MaxGrowthPerCopy), "repeat copy must not grow memory");
@@ -242,7 +242,7 @@ public sealed class IdleFootprintTests
         var main = FindWindowW("Darkshot.Main", null);
 
         var fullscreen = await HotkeyToClipboardAsync(main, CaptureFullscreenHotkeyId);
-        var fullscreenSize = ClipboardDibSize();
+        var (Width, Height) = ClipboardDibSize();
         var window = await HotkeyToClipboardAsync(main, CaptureWindowHotkeyId);
 
         PostMessageW(main, WmHotkey, RepeatRegionHotkeyId, 0);
@@ -253,14 +253,14 @@ public sealed class IdleFootprintTests
         var repeatSize = ClipboardDibSize();
         _app.Refresh();
 
-        await TestContext.Out.WriteLineAsync($"Fullscreen hotkey to clipboard: {fullscreen?.TotalMilliseconds:F0} ms ({fullscreenSize.Width}x{fullscreenSize.Height})");
+        await TestContext.Out.WriteLineAsync($"Fullscreen hotkey to clipboard: {fullscreen?.TotalMilliseconds:F0} ms ({Width}x{Height})");
         await TestContext.Out.WriteLineAsync($"Window hotkey to clipboard: {window?.TotalMilliseconds:F0} ms");
         await TestContext.Out.WriteLineAsync($"Private bytes before / after: {before / 1024} / {_app.PrivateMemorySize64 / 1024} KB");
         using (Assert.EnterMultipleScope())
         {
             Assert.That(_app.HasExited, Is.False);
             Assert.That(fullscreen, Is.Not.Null.And.LessThanOrEqualTo(MaxInstantCapture), "fullscreen capture");
-            Assert.That(fullscreenSize.Width, Is.GreaterThanOrEqualTo(640), "a whole monitor");
+            Assert.That(Width, Is.GreaterThanOrEqualTo(640), "a whole monitor");
             Assert.That(window, Is.Not.Null.And.LessThanOrEqualTo(MaxInstantCapture), "window capture");
             Assert.That(repeatSize, Is.EqualTo((100, 50)), "repeat reopens the last region");
             Assert.That(_app.PrivateMemorySize64 - before, Is.LessThanOrEqualTo(MaxGrowthPerCopy), "instant captures free their bitmap");
@@ -301,7 +301,7 @@ public sealed class IdleFootprintTests
         {
             Assert.That(_app.HasExited, Is.False);
             Assert.That(pinShown, Is.True, "Pin button opens a pin window");
-            Assert.That(FindWindowW("Darkshot.Overlay", null) == 0, Is.True, "pinning closes the overlay");
+            Assert.That(FindWindowW("Darkshot.Overlay", null), Is.EqualTo(0), "pinning closes the overlay");
             Assert.That(withPin - before, Is.LessThanOrEqualTo(MaxGrowthAfterCapture), "an open 300×200 pin costs about its pixels");
             Assert.That(pinGone, Is.True, "Esc closes the pin");
             Assert.That(_app.PrivateMemorySize64 - before, Is.LessThanOrEqualTo(MaxGrowthPerCopy), "a closed pin frees its bitmap");
@@ -343,16 +343,16 @@ public sealed class IdleFootprintTests
         }
     }
 
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint key);
+    private static partial bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint key);
 
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool UnregisterHotKey(nint hwnd, int id);
+    private static partial bool UnregisterHotKey(nint hwnd, int id);
 
-    [DllImport("user32.dll")]
-    private static extern uint GetDpiForWindow(nint hwnd);
+    [LibraryImport("user32.dll")]
+    private static partial uint GetDpiForWindow(nint hwnd);
 
     // Time from the hotkey until the clipboard changes, or null if it never does.
     private static async Task<TimeSpan?> HotkeyToClipboardAsync(nint main, nuint hotkeyId)
@@ -388,8 +388,8 @@ public sealed class IdleFootprintTests
         return true;
     }
 
-    [DllImport("user32.dll")]
-    private static extern uint GetClipboardSequenceNumber();
+    [LibraryImport("user32.dll")]
+    private static partial uint GetClipboardSequenceNumber();
 
     private static async Task<nint> OpenOverlayAsync()
     {
@@ -401,7 +401,7 @@ public sealed class IdleFootprintTests
             await Task.Yield();
         }
 
-        Assert.That(overlay != 0, Is.True, "overlay window never appeared");
+        Assert.That(overlay, Is.Not.Zero, "overlay window never appeared");
         return overlay;
     }
 
@@ -421,7 +421,7 @@ public sealed class IdleFootprintTests
         try
         {
             var memory = GetClipboardData(CfDib);
-            Assert.That(memory != 0, Is.True, "no CF_DIB on the clipboard");
+            Assert.That(memory, Is.Not.Zero, "no CF_DIB on the clipboard");
             var header = GlobalLock(memory);
             try
             {
@@ -438,38 +438,38 @@ public sealed class IdleFootprintTests
         }
     }
 
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool OpenClipboard(nint owner);
+    private static partial bool OpenClipboard(nint owner);
 
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CloseClipboard();
+    private static partial bool CloseClipboard();
 
-    [DllImport("user32.dll")]
-    private static extern nint GetClipboardData(uint format);
+    [LibraryImport("user32.dll")]
+    private static partial nint GetClipboardData(uint format);
 
-    [DllImport("kernel32.dll")]
-    private static extern nint GlobalLock(nint memory);
+    [LibraryImport("kernel32.dll")]
+    private static partial nint GlobalLock(nint memory);
 
-    [DllImport("kernel32.dll")]
+    [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GlobalUnlock(nint memory);
+    private static partial bool GlobalUnlock(nint memory);
 
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetProcessDpiAwarenessContext(nint context);
+    private static partial bool SetProcessDpiAwarenessContext(nint context);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern nint FindWindowW(string className, string? windowName);
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint FindWindowW(string className, string? windowName);
 
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool PostMessageW(nint hwnd, uint msg, nuint wParam, nint lParam);
+    private static partial bool PostMessageW(nint hwnd, uint msg, nuint wParam, nint lParam);
 
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsWindowVisible(nint hwnd);
+    private static partial bool IsWindowVisible(nint hwnd);
 
     private static string PublishedExe()
     {

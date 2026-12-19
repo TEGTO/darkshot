@@ -1,5 +1,5 @@
-using System.Runtime.InteropServices;
 using Darkshot.Capture;
+using System.Runtime.InteropServices;
 
 namespace Darkshot.Integration.Tests;
 

@@ -9,8 +9,8 @@ public sealed class TrayMenuTests
     {
         var items = TrayMenu.Items(HotkeyDefaults.Bindings);
 
-        Assert.That(items.Select(i => i.Text), Is.EqualTo(new[]
-        {
+        Assert.That(items.Select(i => i.Text), Is.EqualTo(
+        [
             "Capture region\tPrintScreen",
             "Capture fullscreen\tShift+PrintScreen",
             "Capture window\tAlt+PrintScreen",
@@ -18,7 +18,7 @@ public sealed class TrayMenuTests
             "Options",
             string.Empty,
             "Exit",
-        }));
+        ]));
     }
 
     [Test]

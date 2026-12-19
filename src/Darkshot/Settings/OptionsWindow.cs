@@ -1,7 +1,7 @@
-using System.Drawing;
 using Darkshot.App;
 using Darkshot.Capture;
 using Darkshot.Native;
+using System.Drawing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;

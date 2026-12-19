@@ -45,16 +45,20 @@ public sealed class HotkeyTests
     [TestCase("Alt+Z")]
     public void ToString_ParsedHotkey_RoundTrips(string text)
     {
-        Hotkey.TryParse(text, out var hotkey);
-
-        Assert.That(hotkey.ToString(), Is.EqualTo(text));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Hotkey.TryParse(text, out var hotkey), Is.True);
+            Assert.That(hotkey.ToString(), Is.EqualTo(text));
+        }
     }
 
     [Test]
     public void ToString_ModifiersInAnyOrder_UsesCanonicalOrder()
     {
-        Hotkey.TryParse("shift+win+alt+ctrl+printscreen", out var hotkey);
-
-        Assert.That(hotkey.ToString(), Is.EqualTo("Ctrl+Alt+Shift+Win+PrintScreen"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Hotkey.TryParse("shift+win+alt+ctrl+printscreen", out var hotkey), Is.True);
+            Assert.That(hotkey.ToString(), Is.EqualTo("Ctrl+Alt+Shift+Win+PrintScreen"));
+        }
     }
 }

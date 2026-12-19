@@ -1,7 +1,7 @@
-using System.Drawing;
 using Darkshot.Annotations;
 using Darkshot.Capture;
 using Darkshot.Overlay;
+using System.Drawing;
 
 namespace Darkshot.Integration.Tests.Overlay;
 
@@ -140,7 +140,7 @@ public sealed class OverlayRendererTests
             Assert.That(Rgb(close.Left + 1, close.Top + 1), Is.EqualTo(0x1E1E24u), "toolbar panel");
             Assert.That(Rgb(arrow.Left + 1, arrow.Top + 1), Is.EqualTo(0x3B3A50u), "active tool background");
             Assert.That(colors, Does.Contain(0xE6E6EBu), "close glyph drawn in the icon colour");
-            Assert.That(colors.Count, Is.GreaterThan(3), "glyph edges are anti-aliased");
+            Assert.That(colors, Has.Count.GreaterThan(3), "glyph edges are anti-aliased");
         }
     }
 

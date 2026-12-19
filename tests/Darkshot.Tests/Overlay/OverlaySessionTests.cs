@@ -1,6 +1,6 @@
-using System.Drawing;
 using Darkshot.Annotations;
 using Darkshot.Overlay;
+using System.Drawing;
 
 namespace Darkshot.Tests.Overlay;
 
@@ -206,7 +206,7 @@ public sealed class OverlaySessionTests
 
         var enabled = Enum.GetValues<OverlayCommand>().Where(_session.CanRun);
 
-        Assert.That(enabled, Is.EqualTo(new[] { OverlayCommand.SelectFullscreen, OverlayCommand.Cancel }));
+        Assert.That(enabled, Is.EqualTo([OverlayCommand.SelectFullscreen, OverlayCommand.Cancel]));
     }
 
     [Test]

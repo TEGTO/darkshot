@@ -39,7 +39,7 @@ public sealed class CapturedScreenTests
     {
         // A virtual screen that starts left of the primary monitor, as with a monitor on the left.
         using var capture = CapturedScreen.Blank(new System.Drawing.Rectangle(-10, 0, 20, 10));
-        var image = new Darkshot.Output.RasterImage(4, 2, Enumerable.Repeat(0xFFFFFFFFu, 8).ToArray());
+        var image = new Darkshot.Output.RasterImage(4, 2, [.. Enumerable.Repeat(0xFFFFFFFFu, 8)]);
 
         capture.Paste(image, new System.Drawing.Point(-8, 3));
         capture.Paste(image, new System.Drawing.Point(8, 0)); // half off the right edge

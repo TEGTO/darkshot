@@ -10,8 +10,7 @@ internal sealed unsafe class ColorPicker
     public static readonly uint[] Presets = [0xFF3B30, 0xFF9500, 0xFFCC00, 0x34C759, 0x00C7BE, 0x007AFF, 0x8B5CF6, 0xFFFFFF];
 
     // Lives as long as the app, so colours the user adds to the custom slots are still there next time.
-    private readonly COLORREF[] _custom = Enumerable.Range(0, 16)
-        .Select(i => ToColorRef(i < Presets.Length ? Presets[i] : 0x000000)).ToArray();
+    private readonly COLORREF[] _custom = [.. Enumerable.Range(0, 16).Select(i => ToColorRef(i < Presets.Length ? Presets[i] : 0x000000))];
 
     public uint? Pick(HWND owner, uint current)
     {

@@ -1,7 +1,7 @@
-using System.Buffers;
-using System.Drawing;
 using Darkshot.Annotations;
 using Darkshot.Capture;
+using System.Buffers;
+using System.Drawing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
@@ -66,7 +66,7 @@ internal sealed unsafe class OverlayRenderer : IDisposable
         var rect = default(RECT);
         fixed (char* chars = text)
         {
-            PInvoke.DrawText(_measureDc, chars, text.Length, &rect, DRAW_TEXT_FORMAT.DT_CALCRECT | DRAW_TEXT_FORMAT.DT_SINGLELINE);
+            _ = PInvoke.DrawText(_measureDc, chars, text.Length, &rect, DRAW_TEXT_FORMAT.DT_CALCRECT | DRAW_TEXT_FORMAT.DT_SINGLELINE);
         }
 
         var padding = _metrics.Gap;
@@ -286,13 +286,13 @@ internal sealed unsafe class OverlayRenderer : IDisposable
     private static void Fill(HDC dc, Rectangle area, HBRUSH brush)
     {
         var rect = ToRect(area);
-        PInvoke.FillRect(dc, &rect, brush);
+        _ = PInvoke.FillRect(dc, &rect, brush);
     }
 
     private static void Frame(HDC dc, Rectangle area, HBRUSH brush)
     {
         var rect = ToRect(area);
-        PInvoke.FrameRect(dc, &rect, brush);
+        _ = PInvoke.FrameRect(dc, &rect, brush);
     }
 
     // Violet dashes on a dark track: readable on light and dark screens alike.
@@ -353,7 +353,7 @@ internal sealed unsafe class OverlayRenderer : IDisposable
         var view = new Rectangle(loupe.X, loupe.Y, side, side);
 
         // Nearest-neighbour so each source pixel is a crisp zoom×zoom block.
-        PInvoke.SetStretchBltMode(dc, STRETCH_BLT_MODE.COLORONCOLOR);
+        _ = PInvoke.SetStretchBltMode(dc, STRETCH_BLT_MODE.COLORONCOLOR);
         PInvoke.StretchBlt(dc, view.X, view.Y, side, side, _capture.OriginalDc, cursor.X - (cells / 2), cursor.Y - (cells / 2), cells, cells, ROP_CODE.SRCCOPY);
 
         for (var i = 1; i < cells; i++)
@@ -400,12 +400,12 @@ internal sealed unsafe class OverlayRenderer : IDisposable
             if (!format.HasFlag(DRAW_TEXT_FORMAT.DT_SINGLELINE))
             {
                 var measured = rect;
-                PInvoke.DrawText(dc, chars, text.Length, &measured, format | DRAW_TEXT_FORMAT.DT_CALCRECT);
+                _ = PInvoke.DrawText(dc, chars, text.Length, &measured, format | DRAW_TEXT_FORMAT.DT_CALCRECT);
                 var offset = (area.Height - (measured.bottom - measured.top)) / 2;
                 rect.top += offset;
             }
 
-            PInvoke.DrawText(dc, chars, text.Length, &rect, format);
+            _ = PInvoke.DrawText(dc, chars, text.Length, &rect, format);
         }
 
         PInvoke.SelectObject(dc, previousFont);

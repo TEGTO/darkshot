@@ -54,7 +54,14 @@ internal static unsafe class ClipboardWriter
             throw new IOException($"Not enough memory to put {length} bytes on the clipboard.");
         }
 
-        write(new Span<byte>(PInvoke.GlobalLock(memory), length));
+        var bits = PInvoke.GlobalLock(memory);
+        if (bits is null)
+        {
+            PInvoke.GlobalFree(memory);
+            throw new IOException($"GlobalLock failed for {length} bytes of clipboard memory.");
+        }
+
+        write(new Span<byte>(bits, length));
         PInvoke.GlobalUnlock(memory);
 
         // On success the clipboard owns the memory; only free it if the hand-over failed.

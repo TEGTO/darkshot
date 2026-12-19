@@ -1,6 +1,6 @@
-using System.Drawing;
 using Darkshot.Annotations;
 using Darkshot.Overlay;
+using System.Drawing;
 
 namespace Darkshot.Tests.Overlay;
 
@@ -118,7 +118,7 @@ public sealed class OverlayFrameTests
         session.MouseMove(new Point(260, 210), shift: false);
         var after = OverlayFrame.Build(session, Metrics, _ => new Size(60, 20), _ => Monitor);
 
-        Assert.That(OverlayFrame.DirtyRects(before, after), Is.EqualTo(new[] { before.Brush!.Value, after.Brush!.Value }));
+        Assert.That(OverlayFrame.DirtyRects(before, after), Is.EqualTo([before.Brush!.Value, after.Brush!.Value]));
     }
 
     [Test]
@@ -160,6 +160,6 @@ public sealed class OverlayFrameTests
         state.MouseMove(new Point(400, 400));
         var after = Build(state);
 
-        Assert.That(OverlayFrame.DirtyRects(before, after), Is.EqualTo(new[] { before.Loupe!.Value, after.Loupe!.Value }));
+        Assert.That(OverlayFrame.DirtyRects(before, after), Is.EqualTo([before.Loupe!.Value, after.Loupe!.Value]));
     }
 }

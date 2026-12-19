@@ -1,5 +1,5 @@
-using System.Drawing;
 using Darkshot.Annotations;
+using System.Drawing;
 
 namespace Darkshot.Tests.Annotations;
 

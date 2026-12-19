@@ -1,5 +1,5 @@
-using System.Drawing;
 using Darkshot.Pin;
+using System.Drawing;
 
 namespace Darkshot.Tests.Pin;
 
@@ -71,6 +71,6 @@ public sealed class PinLayoutTests
     {
         var layout = new PinLayout(new Size(60, 40), ButtonSize: 21, Margin: 6);
 
-        Assert.That(layout.Buttons().Select(b => b.Action), Is.EqualTo(new[] { PinAction.Close, PinAction.Save }));
+        Assert.That(layout.Buttons().Select(b => b.Action), Is.EqualTo([PinAction.Close, PinAction.Save]));
     }
 }

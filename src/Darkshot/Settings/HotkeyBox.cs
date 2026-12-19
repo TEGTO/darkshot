@@ -1,6 +1,6 @@
-using System.Drawing;
 using Darkshot.App;
 using Darkshot.Native;
+using System.Drawing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
@@ -159,10 +159,10 @@ internal sealed unsafe class HotkeyBox : IDisposable
         RECT client;
         PInvoke.GetClientRect(_window.Handle, &client);
         var enabled = PInvoke.IsWindowEnabled(_window.Handle);
-        PInvoke.FillRect(dc, &client, PInvoke.GetSysColorBrush(enabled ? SYS_COLOR_INDEX.COLOR_WINDOW : SYS_COLOR_INDEX.COLOR_BTNFACE));
+        _ = PInvoke.FillRect(dc, &client, PInvoke.GetSysColorBrush(enabled ? SYS_COLOR_INDEX.COLOR_WINDOW : SYS_COLOR_INDEX.COLOR_BTNFACE));
         if (_focused)
         {
-            PInvoke.FrameRect(dc, &client, _accent);
+            _ = PInvoke.FrameRect(dc, &client, _accent);
         }
 
         var text = Text;
@@ -173,7 +173,7 @@ internal sealed unsafe class HotkeyBox : IDisposable
         SIZE extent;
         fixed (char* chars = text)
         {
-            PInvoke.DrawText(dc, chars, text.Length, &inner, DRAW_TEXT_FORMAT.DT_SINGLELINE | DRAW_TEXT_FORMAT.DT_VCENTER | DRAW_TEXT_FORMAT.DT_NOPREFIX);
+            _ = PInvoke.DrawText(dc, chars, text.Length, &inner, DRAW_TEXT_FORMAT.DT_SINGLELINE | DRAW_TEXT_FORMAT.DT_VCENTER | DRAW_TEXT_FORMAT.DT_NOPREFIX);
             PInvoke.GetTextExtentPoint32W(dc, chars, text.Length, &extent);
         }
 

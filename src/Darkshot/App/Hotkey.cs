@@ -39,13 +39,13 @@ internal readonly record struct Hotkey(HotkeyModifiers Modifiers, uint VirtualKe
         var modifiers = HotkeyModifiers.None;
         foreach (var part in parts[..^1])
         {
-            var match = Array.Find(ModifierNames, m => m.Name.Equals(part, StringComparison.OrdinalIgnoreCase));
-            if (match.Name is null || modifiers.HasFlag(match.Modifier))
+            var (Modifier, Name) = Array.Find(ModifierNames, m => m.Name.Equals(part, StringComparison.OrdinalIgnoreCase));
+            if (Name is null || modifiers.HasFlag(Modifier))
             {
                 return false;
             }
 
-            modifiers |= match.Modifier;
+            modifiers |= Modifier;
         }
 
         if (!TryParseKey(parts[^1], out var key))

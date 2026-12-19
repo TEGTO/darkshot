@@ -142,7 +142,7 @@ internal sealed class AnnotationEditor(AnnotationStyle style, Func<string, int, 
         {
             var last = _stroke[^1];
             _stroke.Add(point);
-            Current = Current with { Points = _stroke.ToArray() };
+            Current = Current with { Points = [.. _stroke] };
 
             // Only the new segment changed: repainting the whole stroke on every move made long strokes lag.
             return ShapeGeometry.Bounds(Current with { Points = [last, point] });

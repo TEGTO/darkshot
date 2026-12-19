@@ -1,96 +1,79 @@
 # Darkshot
 
-Offline, minimalist screenshot tool for Windows. PrintScreen → select → annotate → copy / save / pin.
-Native AOT + raw Win32: a few MB of RAM idle, zero CPU, no network code. Full requirements: [docs/PRD.md](docs/PRD.md).
+A screenshot tool for Windows, inspired by Lightshot but built for performance. It is fully offline, with no upload, account or telemetry, so a screenshot can never be published to the internet by accident.
 
-## Prerequisites
+**Windows only:** Windows 10 (version 1903 or later) or Windows 11, 64-bit (x64).
 
-| Tool | Why |
+| Feature | What it does |
 |---|---|
-| .NET SDK 10+ (`global.json` rolls forward) | build and test |
-| Visual Studio **Desktop development with C++** workload (or Build Tools for VS with MSVC + Windows SDK) | Native AOT needs the MSVC linker for `dotnet publish` (not for build or tests) |
-| Git Bash | runs `publish.sh` and `coverage.sh` |
+| Capture | Region, full monitor, active window, or repeat the last region |
+| Draw | Pen, line, arrow, rectangle, highlighter and text, with undo/redo |
+| Magnifier | Zoomed pixel grid next to the cursor for precise selection |
+| Copy | To the clipboard, ready to paste anywhere |
+| Save | PNG, JPEG or BMP, with optional auto-save to a folder |
+| Pin | Keeps the screenshot on top of other windows |
 
-`vpk` (Velopack CLI) and `reportgenerator` are local tools pinned in `.config/dotnet-tools.json`. The scripts run `dotnet tool restore` themselves.
+## Install
 
-## Repo layout
+1. Download [`releases/Darkshot-win-Setup.exe`](releases/Darkshot-win-Setup.exe).
+2. Run it. You do not need admin rights, .NET or anything else: the app is a single native exe.
+3. If Windows SmartScreen warns about an unknown publisher (the installer is not code-signed), click **More info → Run anyway**.
 
-```
-src/Darkshot/                  the app (single WinExe project, feature folders)
-  Program.cs                   entry point + manual wiring
-  App/ Capture/ Overlay/ Annotations/ Output/ Pin/ Settings/ Logging/ Native/
-  NativeMethods.txt            Win32 APIs CsWin32 generates (add a name here to use it)
-tests/Darkshot.Tests/          unit tests
-tests/Darkshot.Integration.Tests/  real Win32/GDI/WIC/file system, launches the exe
-tests/Darkshot.Perf.Tests/     BenchmarkDotNet benchmarks + footprint budget tests
-assets/                        icon.ico, tray.ico, splash.png (tools/make-icons.ps1 regenerates them)
-releases/                      latest installer only (committed)
-docs/PRD.md                    product requirements
-publish.sh / coverage.sh       packaging / coverage gate
-```
+Setup installs Darkshot for the current user, adds a Start menu shortcut, turns on "Start with Windows" and starts the app. Look for the Darkshot icon in the tray.
 
-## Build and run
+For a silent install (no splash, no auto-start): `Darkshot-win-Setup.exe --silent`.
 
-```bash
-dotnet build Darkshot.slnx          # must be zero warnings (Sonar + .editorconfig)
-dotnet run --project src/Darkshot   # JIT debug run; tray icon appears, right-click → Exit
-```
+### Update
 
-The debug run uses the JIT runtime, so its memory use is **not** representative. Measure footprint only on the published AOT exe.
+Run a newer `Darkshot-win-Setup.exe`. It closes Darkshot, replaces it and keeps your settings. The app does not check for updates itself.
 
-## Tests
+### Uninstall
 
-```bash
-dotnet test Darkshot.slnx                                   # everything (footprint tests skip if not published)
-dotnet test tests/Darkshot.Tests                            # unit
-dotnet test tests/Darkshot.Integration.Tests                # integration (close any running Darkshot first)
-./coverage.sh                                               # unit + integration coverage, fails below 80%
-```
+Windows Settings → Apps → Installed apps → Darkshot → Uninstall. Your settings and logs stay in `%APPDATA%\darkshot` and `%LOCALAPPDATA%\darkshot`. Delete those folders for a clean removal.
 
-Integration tests use the real desktop: they overwrite the clipboard, briefly show windows and the Save, colour and folder dialogs, and write a test-only `Darkshot.IntegrationTests` value under HKCU `Run` (removed afterwards). Leave the mouse and keyboard alone while they run.
+## Use
 
-Performance:
+| Hotkey | Action |
+|---|---|
+| PrintScreen | Select a region |
+| Shift+PrintScreen | Capture the whole monitor under the cursor |
+| Alt+PrintScreen | Capture the active window |
+| Ctrl+PrintScreen | Repeat the last region |
 
-```bash
-dotnet publish src/Darkshot -c Release -r win-x64 -o artifacts/publish
-dotnet test tests/Darkshot.Perf.Tests --filter TestCategory=Footprint   # RAM / CPU / size / startup budgets vs the AOT exe
-dotnet run -c Release --project tests/Darkshot.Perf.Tests -- --filter '*'   # BenchmarkDotNet micro-benchmarks
-```
+Change hotkeys and other settings via right-click on the tray icon → **Options**.
 
-The footprint tests run the exe as a fresh install: they move `%APPDATA%\darkshot\settings.json` aside for the run and put it back afterwards.
+- On Windows 11, if PrintScreen opens the Snipping Tool, turn off Settings → Accessibility → Keyboard → **Use the Print Screen key to open Snipping Tool**.
+- A hotkey goes to whichever app starts first. If one is taken, Darkshot tells you so you can change it in Options.
 
-## Pack (build the installer)
+## Build it yourself
+
+### Prerequisites
+
+- Windows 10 1903+ / 11, x64
+- [.NET SDK 10](https://dotnet.microsoft.com/download) or later
+- The MSVC C++ toolset, which the native build links with: Visual Studio with the **Desktop development with C++** workload, or the standalone [Build Tools for Visual Studio](https://visualstudio.microsoft.com/downloads/) with the same workload (no IDE)
+
+### Build the installer
+
+From the repo folder, in any bash shell:
 
 ```bash
-./publish.sh --version 1.0.0        # add --skip-tests only when you know why
+./publish.sh --version 1.0.0
 ```
 
-Steps:
-1. Unit and integration tests.
-2. Native AOT publish to `artifacts/publish/Darkshot.exe` (prints the size).
-3. Footprint tests against that exe.
-4. `vpk pack` with the dark splash and violet progress bar into `artifacts/releases/`.
-5. Replaces `releases/` with the latest `Darkshot-win-Setup.exe`, `Darkshot-X.Y.Z-full.nupkg` and `releases.win.json`.
+This runs the tests, builds the native exe and creates the installer in `releases/Darkshot-win-Setup.exe`. Install it as described above. Use a higher version number for each build so it installs as an update.
 
-Bump the version on every pack so installs are traceable (Setup also reinstalls the same version). Commit `releases/` after a successful pack.
+The tests use the real desktop (clipboard, windows, dialogs), so leave the mouse and keyboard alone while they run. Add `--skip-tests` to build without them.
 
-## Install and update
+Without bash, run the same steps by hand:
 
-- **Install:** run `releases/Darkshot-win-Setup.exe`. It installs per user to `%LOCALAPPDATA%\Darkshot` (no admin), adds a Start menu shortcut, turns on "Start with Windows" (first install only; change it in Options) and starts the app.
-- **Update:** run a newer `releases/Darkshot-win-Setup.exe`. It closes a running Darkshot itself, replaces the installed version in place and keeps the settings (`%APPDATA%\darkshot`). The app has no update check and no version UI by design.
-- Silent install or update (no splash, no auto-start): `Darkshot-win-Setup.exe --silent`.
+```bash
+dotnet publish src/Darkshot -c Release -r win-x64 -p:Version=1.0.0 -o artifacts/publish
+dotnet tool restore
+dotnet vpk pack --packId Darkshot --packTitle Darkshot --packVersion 1.0.0 --packDir artifacts/publish --mainExe Darkshot.exe --channel win --icon assets/icon.ico --shortcuts StartMenuRoot --splashImage assets/splash.png --splashProgressColor "#8B5CF6" -o artifacts/releases
+```
 
-## Uninstall
-
-Windows Settings → Apps → Installed apps → Darkshot → Uninstall. This also removes the "Start with Windows" entry. Settings and logs in `%APPDATA%\darkshot` and `%LOCALAPPDATA%\darkshot` are kept. Delete those folders for a clean removal.
-
-## Conventions
-
-- Feature folders and plain classes. No DI container, Generic Host or Microsoft.Extensions.Logging: each would cost more RAM than the whole idle budget.
-- Win32 goes through CsWin32 with `allowMarshaling: false` (blittable, AOT-safe). Window procedures are `[UnmanagedCallersOnly]` static methods.
-- Analyzers: SonarAnalyzer.CSharp everywhere, root `.editorconfig`, nullable warnings as errors, zero-warning build.
-- Tests: NUnit 4 + Moq. Classes are named `<Subject>Tests`, methods `Method_Condition_Result`, with `Assert.EnterMultipleScope()` for multiple asserts.
-- Comments explain *why*, never *what*.
+The installer is then in `artifacts/releases/Darkshot-win-Setup.exe`.
 
 ## License
 

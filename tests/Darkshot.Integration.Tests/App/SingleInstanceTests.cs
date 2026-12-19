@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using Darkshot.TestSupport;
+using System.Diagnostics;
 
 namespace Darkshot.Integration.Tests.App;
 

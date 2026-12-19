@@ -1,5 +1,5 @@
-using System.Drawing;
 using Darkshot.Native;
+using System.Drawing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
@@ -37,7 +37,7 @@ internal sealed unsafe class TextMaskRenderer : IDisposable
         var rect = new RECT { right = width, bottom = line.Height };
         fixed (char* chars = text)
         {
-            PInvoke.DrawText(surface.Dc, chars, text.Length, &rect, Format);
+            _ = PInvoke.DrawText(surface.Dc, chars, text.Length, &rect, Format);
         }
 
         PInvoke.GdiFlush();
@@ -73,7 +73,7 @@ internal sealed unsafe class TextMaskRenderer : IDisposable
         var rect = default(RECT);
         fixed (char* chars = text)
         {
-            PInvoke.DrawText(_measureDc, chars, text.Length, &rect, Format | DRAW_TEXT_FORMAT.DT_CALCRECT);
+            _ = PInvoke.DrawText(_measureDc, chars, text.Length, &rect, Format | DRAW_TEXT_FORMAT.DT_CALCRECT);
         }
 
         return new Size(rect.right - rect.left, rect.bottom - rect.top);

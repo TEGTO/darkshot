@@ -1,5 +1,5 @@
-using System.Drawing;
 using Darkshot.Overlay;
+using System.Drawing;
 
 namespace Darkshot.Tests.Overlay;
 

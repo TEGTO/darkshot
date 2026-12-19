@@ -1,6 +1,6 @@
-using System.Drawing;
 using Darkshot.Capture;
 using Darkshot.Overlay;
+using System.Drawing;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 
@@ -38,7 +38,7 @@ public sealed class OverlayWindowTests
         Send(PInvoke.WM_LBUTTONUP, 0, Coords(300, 240));
         Send(PInvoke.WM_KEYDOWN, VkReturn, 0);
 
-        Assert.That(_finished, Is.EqualTo(new[] { (OverlayAction.Copy, (Rectangle?)Rectangle.FromLTRB(100, 120, 300, 240)) }));
+        Assert.That(_finished, Is.EqualTo([(OverlayAction.Copy, (Rectangle?)Rectangle.FromLTRB(100, 120, 300, 240))]));
     }
 
     [Test]
@@ -71,7 +71,7 @@ public sealed class OverlayWindowTests
 
         Send(PInvoke.WM_RBUTTONUP, 0, Coords(200, 200));
 
-        Assert.That(_finished, Is.EqualTo(new[] { (OverlayAction.Copy, (Rectangle?)Rectangle.FromLTRB(100, 120, 300, 240)) }));
+        Assert.That(_finished, Is.EqualTo([(OverlayAction.Copy, (Rectangle?)Rectangle.FromLTRB(100, 120, 300, 240))]));
     }
 
     [Test]
@@ -159,7 +159,7 @@ public sealed class OverlayWindowTests
 
         Send(PInvoke.WM_LBUTTONDOWN, 0, Coords(copy.X + 5, copy.Y + 5));
 
-        Assert.That(_finished, Is.EqualTo(new[] { (OverlayAction.Copy, (Rectangle?)selection) }));
+        Assert.That(_finished, Is.EqualTo([(OverlayAction.Copy, (Rectangle?)selection)]));
     }
 
     [Test]

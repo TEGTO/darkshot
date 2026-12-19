@@ -1,7 +1,7 @@
-using System.Buffers.Binary;
-using System.Drawing;
 using Darkshot.Output;
 using Darkshot.Settings;
+using System.Buffers.Binary;
+using System.Drawing;
 
 namespace Darkshot.Tests.Output;
 
@@ -15,7 +15,7 @@ public sealed class RasterImageTests
 
         var image = RasterImage.Crop(source, 4, new Rectangle(1, 1, 2, 2));
 
-        Assert.That(image.Pixels, Is.EqualTo(new uint[] { 0xFF000101, 0xFF000201, 0xFF000102, 0xFF000202 }));
+        Assert.That(image.Pixels, Is.EqualTo([0xFF000101, 0xFF000201, 0xFF000102, 0xFF000202]));
     }
 }
 
