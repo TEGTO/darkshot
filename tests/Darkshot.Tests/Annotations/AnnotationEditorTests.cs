@@ -23,7 +23,7 @@ public sealed class AnnotationEditorTests
     }
 
     [Test]
-    public void PenStroke_AddsOneShapeWithEveryPoint()
+    public void PenStroke_AddsOneShapeFromPressToRelease()
     {
         _editor.Tool = Tool.Pen;
 
@@ -35,7 +35,8 @@ public sealed class AnnotationEditorTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(_editor.Shapes, Has.Count.EqualTo(1));
-            Assert.That(_editor.Shapes[0].Points, Has.Count.EqualTo(3));
+            Assert.That(_editor.Shapes[0].Points[0], Is.EqualTo(new PointF(10, 10)));
+            Assert.That(_editor.Shapes[0].Points[^1], Is.EqualTo(new PointF(30, 10)));
             Assert.That(_editor.Current, Is.Null);
         }
     }
@@ -75,16 +76,18 @@ public sealed class AnnotationEditorTests
     [TestCase("Pen")]
     [TestCase("Marker")]
     [TestCase("Eraser")]
-    public void Drag_Freehand_ReturnsOnlyTheNewSegment(string tool)
+    public void Drag_Freehand_ReturnsOnlyTheEndOfTheStroke(string tool)
     {
         _editor.Tool = Enum.Parse<Tool>(tool);
         _editor.Begin(new Point(10, 10));
-        _editor.Drag(new Point(400, 10), shift: false);
-        var segment = ShapeGeometry.Bounds(_editor.Current! with { Points = [new PointF(400, 10), new PointF(400, 30)] });
+        for (var x = 30; x <= 400; x += 10)
+        {
+            _editor.Drag(new Point(x, 10), shift: false);
+        }
 
-        var dirty = _editor.Drag(new Point(400, 30), shift: false);
+        var dirty = _editor.Drag(new Point(400, 30), shift: false)!.Value;
 
-        Assert.That(dirty, Is.EqualTo(segment), "a long stroke must not repaint all of itself on every move");
+        Assert.That(dirty.Left, Is.GreaterThan(360), "a long stroke must not repaint all of itself on every move");
     }
 
     [Test]

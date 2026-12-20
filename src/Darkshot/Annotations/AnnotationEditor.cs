@@ -18,7 +18,7 @@ internal sealed class AnnotationEditor(AnnotationStyle style, Func<string, int, 
     // Whole lists rather than single shapes: reopening text or erasing changes shapes in place, not just at the end.
     private readonly Stack<Shape[]> _undo = new();
     private readonly Stack<Shape[]> _redo = new();
-    private List<PointF>? _stroke;
+    private StrokeSmoother? _stroke;
     private Point _start;
     private Typing? _typing;
     private TextDrag _textDrag;
@@ -116,7 +116,7 @@ internal sealed class AnnotationEditor(AnnotationStyle style, Func<string, int, 
         }
 
         _start = point;
-        _stroke = [point];
+        _stroke = new StrokeSmoother(point, ShapeGeometry.StrokeWidth(tool, Style.Width));
         Current = NewShape(tool, [point, point]);
         return Union(dirty, ShapeGeometry.Bounds(Current));
     }
@@ -140,12 +140,11 @@ internal sealed class AnnotationEditor(AnnotationStyle style, Func<string, int, 
 
         if (Current.Tool is Annotations.Tool.Pen or Annotations.Tool.Marker or Annotations.Tool.Eraser)
         {
-            var last = _stroke[^1];
-            _stroke.Add(point);
-            Current = Current with { Points = [.. _stroke] };
+            var changed = _stroke.Add(point);
+            Current = Current with { Points = _stroke.Points };
 
-            // Only the new segment changed: repainting the whole stroke on every move made long strokes lag.
-            return ShapeGeometry.Bounds(Current with { Points = [last, point] });
+            // Only the end of the stroke changed: repainting all of it on every move made long strokes lag.
+            return ShapeGeometry.Bounds(Current with { Points = changed });
         }
 
         var before = ShapeGeometry.Bounds(Current);
