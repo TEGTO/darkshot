@@ -435,7 +435,7 @@ public sealed class OverlaySessionTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(_session.Flyout, Is.EqualTo(ToolbarButton.Lines));
-            Assert.That(_session.Editor.Tool, Is.EqualTo(Tool.Line));
+            Assert.That(_session.Editor.Tool, Is.EqualTo(Tool.Arrow));
         }
     }
 

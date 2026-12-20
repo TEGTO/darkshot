@@ -29,7 +29,7 @@ internal sealed record Toolbars(Rectangle Vertical, Rectangle Horizontal, int Bu
     public static Tool[] ToolsOf(ToolbarButton button) => button switch
     {
         ToolbarButton.Freehand => [Tool.Pen, Tool.Marker],
-        ToolbarButton.Lines => [Tool.Line, Tool.Arrow],
+        ToolbarButton.Lines => [Tool.Arrow, Tool.Line],
         ToolbarButton.Shapes => [Tool.Rectangle, Tool.FilledRectangle, Tool.Ellipse, Tool.Triangle],
         ToolbarButton.Text => [Tool.Text],
         ToolbarButton.Eraser => [Tool.Eraser],
