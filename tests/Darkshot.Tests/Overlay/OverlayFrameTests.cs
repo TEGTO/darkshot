@@ -57,8 +57,11 @@ public sealed class OverlayFrameTests
         }
     }
 
+    // The stroke plus 3 px on each side for the ring around it.
+    [TestCase("P", 1, 7)]
     [TestCase("P", 3, 9)]
-    [TestCase("M", 3, 17)] // the marker paints 4× wider
+    [TestCase("P", 20, 26)]
+    [TestCase("M", 3, 18)] // the marker paints 4× wider
     public void Build_StrokeToolInDrawingArea_ShowsBrushOfStrokeSize(string key, int width, int side)
     {
         var session = SelectedSession();
@@ -76,8 +79,9 @@ public sealed class OverlayFrameTests
     }
 
     [TestCase("T")]
+    [TestCase("F")]
     [TestCase(null)]
-    public void Build_TextToolOrNoTool_NoBrush(string? key)
+    public void Build_ToolWithoutStrokeOrNoTool_NoBrush(string? key)
     {
         var session = SelectedSession();
         if (key is not null)

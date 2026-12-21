@@ -116,7 +116,7 @@ internal sealed record OverlayFrame(
     }
 
     // Lightshot-style: a circle the size of the stroke follows the cursor wherever a click would draw.
-    private static Rectangle? BrushFor(OverlaySession session) =>
+    public static Rectangle? BrushFor(OverlaySession session) =>
         session.Editor.Tool is { } tool and not (Tool.Text or Tool.FilledRectangle) && (session.Editor.IsDrawing || session.IsDrawingArea(session.State.Cursor))
             ? OverlayLayout.Brush(session.State.Cursor, ShapeGeometry.StrokeWidth(tool, session.Editor.Style.Width))
             : null;

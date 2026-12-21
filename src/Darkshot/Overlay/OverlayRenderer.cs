@@ -44,7 +44,7 @@ internal sealed unsafe class OverlayRenderer : IDisposable
         _metrics = metrics;
         _accent = PInvoke.CreateSolidBrush(new COLORREF(Accent));
         _panel = PInvoke.CreateSolidBrush(new COLORREF(Panel));
-        _brushOutline = PInvoke.CreatePen(PEN_STYLE.PS_SOLID, 3, new COLORREF(Panel));
+        _brushOutline = PInvoke.CreatePen(PEN_STYLE.PS_SOLID, 1, new COLORREF(Panel));
         _brushRing = PInvoke.CreatePen(PEN_STYLE.PS_SOLID, 1, new COLORREF(0x00FFFFFF));
         _grid = PInvoke.CreateSolidBrush(new COLORREF(Grid));
         _active = PInvoke.CreateSolidBrush(new COLORREF(Active));
@@ -314,10 +314,12 @@ internal sealed unsafe class OverlayRenderer : IDisposable
     // White ring with a dark outline, like the crosshair, so it shows on any background.
     private void PaintBrush(HDC dc, Rectangle area)
     {
+        // The outline only runs outside the ring: inside, it would hide most of a thin stroke's opening.
         var ring = Rectangle.Inflate(area, -2, -2);
+        var outline = Rectangle.Inflate(area, -1, -1);
         var previousBrush = PInvoke.SelectObject(dc, PInvoke.GetStockObject(GET_STOCK_OBJECT_FLAGS.NULL_BRUSH));
         var previousPen = PInvoke.SelectObject(dc, new HGDIOBJ(_brushOutline.Value));
-        PInvoke.Ellipse(dc, ring.Left, ring.Top, ring.Right, ring.Bottom);
+        PInvoke.Ellipse(dc, outline.Left, outline.Top, outline.Right, outline.Bottom);
         PInvoke.SelectObject(dc, new HGDIOBJ(_brushRing.Value));
         PInvoke.Ellipse(dc, ring.Left, ring.Top, ring.Right, ring.Bottom);
         PInvoke.SelectObject(dc, previousPen);

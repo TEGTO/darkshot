@@ -85,13 +85,12 @@ internal static class OverlayLayout
         return new Rectangle(x, y, size.Width, size.Height);
     }
 
-    public const int MinBrushDiameter = 4;
-
-    // The brush circle's paint area: the stroke's diameter around the cursor, plus its 1 px outline on each side.
+    // The brush circle's paint area. The ring runs just outside the stroke, so what is inside it is exactly what a click
+    // paints; the 3 px on each side hold the ring, its outline and a spare pixel.
     public static Rectangle Brush(Point cursor, float strokeWidth)
     {
-        var radius = (Math.Max(MinBrushDiameter, (int)MathF.Round(strokeWidth)) / 2) + 2;
-        return new Rectangle(cursor.X - radius, cursor.Y - radius, (radius * 2) + 1, (radius * 2) + 1);
+        var width = (int)MathF.Round(strokeWidth);
+        return Rectangle.Inflate(new Rectangle(cursor.X - (width / 2), cursor.Y - (width / 2), width, width), 3, 3);
     }
 
     public static Rectangle SelectionChrome(Rectangle selection, OverlayMetrics metrics)

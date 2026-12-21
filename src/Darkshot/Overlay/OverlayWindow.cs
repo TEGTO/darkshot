@@ -189,6 +189,12 @@ internal sealed unsafe class OverlayWindow : IDisposable
             case PInvoke.WM_ERASEBKGND:
                 return 1; // the paint covers every pixel; erasing first would flash
             case PInvoke.WM_SETCURSOR when (lParam.Value & 0xFFFF) == HitClient:
+                if (!_session.OnChrome(_state.Cursor) && OverlayFrame.BrushFor(_session) is not null)
+                {
+                    PInvoke.SetCursor(HCURSOR.Null); // the brush circle is the cursor
+                    return 1;
+                }
+
                 var cursor = CursorAt(_state.Cursor);
                 PInvoke.SetCursor(cursor.Value == PInvoke.IDC_CROSS.Value && !_crosshair.IsNull ? _crosshair : PInvoke.LoadCursor(HINSTANCE.Null, cursor));
                 return 1;
