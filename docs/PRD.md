@@ -142,7 +142,7 @@ One small native dialog, opened from the tray menu:
 - Dark theme: toolbar background `#1E1E24`, icons `#E6E6EB`, active tool in violet, 28 px buttons, 1 px separators, no labels.
 - Tooltips show the name and shortcut, e.g. "Arrow (A)"; a group adds "· hold for more". On a pin the hovered button is highlighted the same way as on the toolbars.
 - All icons are drawn by Darkshot itself (simple monochrome glyphs). No third-party or Lightshot assets.
-- The app icon, tray icon and installer splash show the logo `assets/logo.svg`: a dark rounded square with a dashed violet selection, white corner handles and a feathered arrow. `tools/make-icons.ps1` renders it with Edge (headless) and writes `assets/icon.ico`, `tray.ico` and `splash.png`.
+- The app icon, tray icon and installer splash show the logo `assets/logo.svg`: a low-poly white arrow with a dark outline. `tools/make-icons.ps1` renders it with Edge (headless) and writes `assets/icon.ico`, `tray.ico` and `splash.png`.
 
 ## 6. Keyboard map (overlay)
 
