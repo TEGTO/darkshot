@@ -77,4 +77,4 @@ Steps: unit + integration tests → AOT publish to `artifacts/publish/Darkshot.e
 - Local packs are for testing; never commit installers. Releases come from CI: push conventional commits to `main` and `release.yml` bumps the version from the last `v*` tag (`feat` minor, `fix`/`perf` patch, `!`/`BREAKING CHANGE` major; other types release nothing), runs unit tests + G5 size check, and publishes the GitHub release.
 - Bump the version on every local pack (Setup reinstalls the same version too, so untraceable otherwise).
 - `PACK_ID` in `publish.sh` is the install identity: changing it installs side by side instead of updating.
-- Installs per user to `%LOCALAPPDATA%\Darkshot`; settings in `%APPDATA%\darkshot`. No in-app update check or version UI by design.
+- Installs per user to `%LOCALAPPDATA%\Darkshot`; settings in `%APPDATA%\darkshot`. No in-app update check by design; Options shows the version (gray, beside OK/Cancel).

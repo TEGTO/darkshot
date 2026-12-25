@@ -63,6 +63,7 @@ internal sealed unsafe class OptionsWindow : IDisposable
     private readonly HWND _allMonitors;
     private readonly HWND _autostart;
     private readonly HWND _formError;
+    private readonly HWND _version;
     private readonly uint _dpi;
     private bool _closing;
     private bool _disposed;
@@ -141,6 +142,7 @@ internal sealed unsafe class OptionsWindow : IDisposable
 
         _formError = Child("STATIC", string.Empty, 0, new Rectangle(margin, y, width - (2 * margin), 20));
         y += 26;
+        _version = Child("STATIC", $"Version {typeof(OptionsWindow).Assembly.GetName().Version!.ToString(3)}", 0, new Rectangle(margin, y, width - (2 * margin) - (2 * browse) - gap, 28), extra: (WINDOW_STYLE)0x200);
         Child("BUTTON", "OK", WINDOW_STYLE.WS_TABSTOP | (WINDOW_STYLE)0x0001, new Rectangle(width - margin - (2 * browse) - gap, y, browse, 28), IdOk);
         Child("BUTTON", "Cancel", WINDOW_STYLE.WS_TABSTOP, new Rectangle(width - margin - browse, y, browse, 28), IdCancel);
         y += 28 + margin;
@@ -253,13 +255,17 @@ internal sealed unsafe class OptionsWindow : IDisposable
                 OnCommand((int)(wParam.Value & 0xFFFF), (int)((wParam.Value >> 16) & 0xFFFF));
                 return 0;
             case PInvoke.WM_CTLCOLORSTATIC:
-                // Labels and checkboxes on the window background, error lines in red.
+                // Labels and checkboxes on the window background, error lines in red, the version in gray.
                 var dc = new HDC((nint)wParam.Value);
                 var control = new HWND(lParam.Value);
                 PInvoke.SetBkColor(dc, new COLORREF(PInvoke.GetSysColor(SYS_COLOR_INDEX.COLOR_WINDOW)));
                 if (control == _formError || _hotkeyErrors.ContainsValue(control))
                 {
                     PInvoke.SetTextColor(dc, new COLORREF(ErrorRed));
+                }
+                else if (control == _version)
+                {
+                    PInvoke.SetTextColor(dc, new COLORREF(PInvoke.GetSysColor(SYS_COLOR_INDEX.COLOR_GRAYTEXT)));
                 }
 
                 return (nint)_background.Value;
