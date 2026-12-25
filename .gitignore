@@ -19,7 +19,7 @@ x86/
 TestResults/
 BenchmarkDotNet.Artifacts/
 
-## Build outputs (releases/ is intentionally committed: latest installer only)
+## Build outputs (installers ship as GitHub releases, never committed)
 artifacts/
 cov/
 coverage-report/

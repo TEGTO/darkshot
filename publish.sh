@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Build a Darkshot installer: test -> Native AOT publish -> Velopack pack -> copy the latest release into releases/.
+# Build a Darkshot installer: test -> Native AOT publish -> Velopack pack.
 #
 # Usage: ./publish.sh --version 1.0.0 [--skip-tests]
 #
-# Output: releases/Darkshot-win-Setup.exe (+ the full nupkg and releases.win.json Velopack needs to update in place).
+# Output: artifacts/releases/Darkshot-win-Setup.exe (+ nupkg, portable zip, release feeds). CI publishes these as a GitHub release.
 # Installing a newer Setup.exe over an existing install replaces it; there is no in-app updater.
 set -euo pipefail
 
@@ -22,7 +22,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 PUBLISH_DIR="artifacts/publish"
 PACK_DIR="artifacts/releases"
-RELEASES_DIR="releases"
 PACK_ID="Darkshot"   # Velopack install identity: changing it makes a new Setup.exe install side by side instead of updating.
 ACCENT="#8B5CF6"
 
@@ -55,9 +54,4 @@ dotnet vpk pack --packId "$PACK_ID" --packTitle "Darkshot" --packVersion "$VERSI
   --mainExe Darkshot.exe --channel win --icon assets/icon.ico --shortcuts StartMenuRoot \
   --splashImage assets/splash.png --splashProgressColor "$ACCENT" -o "$PACK_DIR"
 
-echo "==> Copy latest release to $RELEASES_DIR/"
-rm -rf "$RELEASES_DIR"
-mkdir -p "$RELEASES_DIR"
-cp "$PACK_DIR/$PACK_ID-win-Setup.exe" "$PACK_DIR/$PACK_ID-$VERSION-full.nupkg" "$PACK_DIR/releases.win.json" "$RELEASES_DIR/"
-
-echo "Done: $RELEASES_DIR/$PACK_ID-win-Setup.exe ($VERSION)"
+echo "Done: $PACK_DIR/$PACK_ID-win-Setup.exe ($VERSION)"

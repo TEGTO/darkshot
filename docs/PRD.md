@@ -201,8 +201,9 @@ Tooling matches the author's other .NET projects:
 
 - Velopack is used **only as the installer**: `Darkshot-win-Setup.exe` with a custom dark splash (`assets/splash.png`) and violet progress bar. It installs per user to `%LOCALAPPDATA%\Darkshot` (no admin) and adds a Start menu shortcut only (no desktop icon).
 - The app does **not** reference the Velopack SDK (it would add about 4.4 MB to the exe). `App/InstallerHooks` answers the `--veloapp-*` hook arguments Setup sends and exits at once.
-- `./publish.sh --version X.Y.Z` produces the installer. The **latest release only** is committed to `releases/`.
-- **Update** = run a newer `releases/Darkshot-win-Setup.exe`, which replaces the installed version in place. There is no in-app update check and no version UI.
+- `./publish.sh --version X.Y.Z` produces the installer in `artifacts/releases/`. Installers are not committed.
+- Releases come from `.github/workflows/release.yml` on every push to `main`: the version is bumped from the conventional commits since the last `v*` tag, the unit tests and the G5 size check run, and the Velopack output is published as a GitHub release `vX.Y.Z`. Integration and footprint tests stay local (`publish.sh`): they need an idle real desktop and stable timings.
+- **Update** = run the `Darkshot-win-Setup.exe` of a newer GitHub release, which replaces the installed version in place. There is no in-app update check and no version UI.
 - Uninstall via Windows "Installed apps". The autostart key is removed on uninstall (`--veloapp-uninstall` in `InstallerHooks`, M7).
 
 ## 11. Milestones

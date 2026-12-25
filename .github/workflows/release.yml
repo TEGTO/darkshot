@@ -1,0 +1,86 @@
+# On every push to main: bump the version from the conventional commits since the last v* tag, build the installer
+# and publish it as a GitHub release. Pushes with only chore/docs/ci/test/refactor commits release nothing.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump (auto = from commits)
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Next version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump || 'auto' }}
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v0.0.0)
+          range=$([[ "$last" == v0.0.0 ]] && echo HEAD || echo "$last..HEAD")
+          log=$(git log "$range" --format='%s%n%b')
+          bump="$BUMP"
+          if [[ "$bump" == auto ]]; then
+            if grep -qE '^[a-z]+(\([^)]*\))?!:|^BREAKING[ -]CHANGE' <<<"$log"; then bump=major
+            elif grep -qE '^feat(\([^)]*\))?:' <<<"$log"; then bump=minor
+            elif grep -qE '^(fix|perf)(\([^)]*\))?:' <<<"$log"; then bump=patch
+            else bump=none
+            fi
+          fi
+          IFS=. read -r major minor patch <<<"${last#v}"
+          case "$bump" in
+            major) version="$((major + 1)).0.0" ;;
+            minor) version="$major.$((minor + 1)).0" ;;
+            patch) version="$major.$minor.$((patch + 1))" ;;
+            none) echo "No releasable commits since $last"; echo "skip=true" >>"$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          echo "$last -> v$version ($bump)"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          git log "$range" --no-merges --format='- %s' >"$RUNNER_TEMP/notes.md"
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.version.outputs.skip != 'true'
+        with:
+          global-json-file: global.json
+
+      # Integration and footprint tests need an idle real desktop and stable timings, which hosted runners don't give.
+      - name: Unit tests
+        if: steps.version.outputs.skip != 'true'
+        run: dotnet test tests/Darkshot.Tests/Darkshot.Tests.csproj -nologo
+
+      - name: Build installer
+        if: steps.version.outputs.skip != 'true'
+        run: ./publish.sh --version "${{ steps.version.outputs.version }}" --skip-tests
+
+      - name: Check exe size (G5)
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          size=$(stat -c %s artifacts/publish/Darkshot.exe)
+          (( size <= 5 * 1024 * 1024 )) || { echo "Darkshot.exe is $size bytes, over the 5 MB budget"; exit 1; }
+
+      - name: Publish release
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release create "v$VERSION" artifacts/releases/* --title "Darkshot $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA"

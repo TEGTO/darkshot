@@ -18,7 +18,7 @@ tests/Darkshot.Tests/          unit tests
 tests/Darkshot.Integration.Tests/  real Win32/GDI/WIC/file system, launches the exe
 tests/Darkshot.Perf.Tests/     BenchmarkDotNet benchmarks + footprint budget tests
 assets/                        icon.ico, tray.ico, splash.png (tools/make-icons.ps1 regenerates them)
-releases/                      latest installer only (committed)
+.github/workflows/release.yml  auto-versioned GitHub release on push to main
 publish.sh / coverage.sh       packaging / coverage gate
 ```
 
@@ -72,8 +72,9 @@ Footprint tests run the exe as a fresh install: they move `%APPDATA%\darkshot\se
 ./publish.sh --version X.Y.Z        # --skip-tests only when you know why
 ```
 
-Steps: unit + integration tests → AOT publish to `artifacts/publish/Darkshot.exe` (prints size) → footprint tests → `vpk pack` (dark splash, violet progress) into `artifacts/releases/` → replaces `releases/` with `Darkshot-win-Setup.exe`, `Darkshot-X.Y.Z-full.nupkg`, `releases.win.json`.
+Steps: unit + integration tests → AOT publish to `artifacts/publish/Darkshot.exe` (prints size) → footprint tests → `vpk pack` (dark splash, violet progress) into `artifacts/releases/` (`Darkshot-win-Setup.exe`, `Darkshot-X.Y.Z-full.nupkg`, portable zip, `releases.win.json`).
 
-- Bump the version on every pack (Setup reinstalls the same version too, so untraceable otherwise). Commit `releases/` after a successful pack.
+- Local packs are for testing; never commit installers. Releases come from CI: push conventional commits to `main` and `release.yml` bumps the version from the last `v*` tag (`feat` minor, `fix`/`perf` patch, `!`/`BREAKING CHANGE` major; other types release nothing), runs unit tests + G5 size check, and publishes the GitHub release.
+- Bump the version on every local pack (Setup reinstalls the same version too, so untraceable otherwise).
 - `PACK_ID` in `publish.sh` is the install identity: changing it installs side by side instead of updating.
 - Installs per user to `%LOCALAPPDATA%\Darkshot`; settings in `%APPDATA%\darkshot`. No in-app update check or version UI by design.

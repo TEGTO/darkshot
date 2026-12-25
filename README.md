@@ -27,7 +27,7 @@ A screenshot tool for Windows, inspired by Lightshot but built for performance. 
 
 ## Install
 
-1. Download [`releases/Darkshot-win-Setup.exe`](releases/Darkshot-win-Setup.exe).
+1. Download [`Darkshot-win-Setup.exe`](https://github.com/TEGTO/darkshot/releases/latest/download/Darkshot-win-Setup.exe) from the [latest release](https://github.com/TEGTO/darkshot/releases/latest).
 2. Run it. You do not need admin rights, .NET or anything else: the app is a single native exe.
 3. If Windows SmartScreen warns about an unknown publisher (the installer is not code-signed), click **More info → Run anyway**.
 
@@ -37,7 +37,7 @@ For a silent install (no splash, no auto-start): `Darkshot-win-Setup.exe --silen
 
 ### Update
 
-Run a newer `Darkshot-win-Setup.exe`. It closes Darkshot, replaces it and keeps your settings. The app does not check for updates itself.
+Download and run the `Darkshot-win-Setup.exe` from a newer release. It closes Darkshot, replaces it and keeps your settings. The app does not check for updates itself.
 
 ### Uninstall
 
@@ -90,7 +90,7 @@ From the repo folder, in any bash shell:
 ./publish.sh --version 1.0.0
 ```
 
-This runs the tests, builds the native exe and creates the installer in `releases/Darkshot-win-Setup.exe`. Install it as described above. Use a higher version number for each build so it installs as an update.
+This runs the tests, builds the native exe and creates the installer in `artifacts/releases/Darkshot-win-Setup.exe`. Install it as described above. Use a higher version number for each build so it installs as an update.
 
 The tests use the real desktop (clipboard, windows, dialogs), so leave the mouse and keyboard alone while they run. Add `--skip-tests` to build without them.
 
